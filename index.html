@@ -1,0 +1,1816 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Briefcase, PenTool, Share2, TrendingUp, HeadphonesIcon, Lightbulb, 
+  ChevronRight, CheckCircle2, Copy, ArrowLeft, Sparkles, Bot, 
+  Utensils, Package, LayoutTemplate, Zap, ImageIcon, FileText, 
+  Box, LayoutPanelLeft, CalendarDays, Clapperboard, AlignLeft, 
+  GraduationCap, Store, Target, MessageCircle, Globe, MessageSquare, 
+  FileWarning, Truck, HelpCircle, Users, BarChart2, FlaskConical, 
+  Video, UploadCloud, Link, Megaphone, AlertCircle, Home, 
+  Lock, Unlock, Key, Rocket, Download
+} from 'lucide-react';
+
+// --- API HELPER FUNCTION (TEXT GENERATION) ---
+const callGeminiAPI = async (promptText) => {
+  const apiKey = ""; // API Key disuntikkan secara otomatis oleh environment
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+  
+  const payload = {
+    contents: [{ parts: [{ text: promptText }] }]
+  };
+
+  const maxRetries = 5;
+  const delays = [1000, 2000, 4000, 8000, 16000];
+
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || "Maaf, tidak ada hasil yang dikembalikan.";
+    } catch (error) {
+      if (i === maxRetries - 1) {
+        console.error("Gemini API Error:", error);
+        throw error;
+      }
+      await new Promise(res => setTimeout(res, delays[i]));
+    }
+  }
+};
+
+// --- API HELPER FUNCTION (IMAGE GENERATION) ---
+const callImagenAPI = async (promptText) => {
+  const apiKey = ""; 
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`;
+  
+  const payload = {
+    instances: { prompt: promptText },
+    parameters: { sampleCount: 1 }
+  };
+
+  const maxRetries = 5;
+  const delays = [1000, 2000, 4000, 8000, 16000];
+
+  for (let i = 0; i < maxRetries; i++) {
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+         throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      if (data.predictions && data.predictions.length > 0) {
+         return `data:image/png;base64,${data.predictions[0].bytesBase64Encoded}`;
+      }
+      return null;
+    } catch (error) {
+      if (i === maxRetries - 1) {
+        console.error("Imagen API Error:", error);
+        return null; 
+      }
+      await new Promise(res => setTimeout(res, delays[i]));
+    }
+  }
+};
+
+// --- DATA KATEGORI & SUB-MENU ---
+const HOME_CATEGORY = { id: 'home', title: 'Beranda', icon: <Home className="w-5 h-5" /> };
+
+const MENU_CATEGORIES = [
+  {
+    id: 'branding',
+    title: 'Branding & Desain',
+    icon: <PenTool className="w-5 h-5" />,
+    subs: [
+      { title: 'Logo Brand', icon: <ImageIcon className="w-4 h-4" /> },
+      { title: 'Daftar Menu', icon: <FileText className="w-4 h-4" /> },
+      { title: 'Desain Kemasan', icon: <Box className="w-4 h-4" /> },
+      { title: 'Poster & Spanduk', icon: <LayoutPanelLeft className="w-4 h-4" /> }
+    ]
+  },
+  {
+    id: 'socmed',
+    title: 'Konten Sosial Media',
+    icon: <Share2 className="w-5 h-5" />,
+    subs: [
+      { title: 'Jadwal Konten', icon: <CalendarDays className="w-4 h-4" /> },
+      { title: 'Script Video Pendek', icon: <Clapperboard className="w-4 h-4" /> },
+      { title: 'Caption & Hashtag', icon: <AlignLeft className="w-4 h-4" /> },
+      { title: 'Riset Ide Konten', icon: <GraduationCap className="w-4 h-4" /> }
+    ]
+  },
+  {
+    id: 'sales',
+    title: 'Penjualan & Iklan',
+    icon: <TrendingUp className="w-5 h-5" />,
+    subs: [
+      { title: 'Deskripsi Marketplace', icon: <Store className="w-4 h-4" /> },
+      { title: 'Teks Iklan', icon: <Target className="w-4 h-4" /> },
+      { title: 'Broadcast WA', icon: <MessageCircle className="w-4 h-4" /> },
+      { title: 'Landing Page', icon: <Globe className="w-4 h-4" /> }
+    ]
+  },
+  {
+    id: 'ops',
+    title: 'Operasional & CS',
+    icon: <HeadphonesIcon className="w-5 h-5" />,
+    subs: [
+      { title: 'Balasan Chat', icon: <MessageSquare className="w-4 h-4" /> },
+      { title: 'Penanganan Komplain', icon: <FileWarning className="w-4 h-4" /> },
+      { title: 'Resi & Pengiriman', icon: <Truck className="w-4 h-4" /> },
+      { title: 'FAQ', icon: <HelpCircle className="w-4 h-4" /> }
+    ]
+  },
+  {
+    id: 'strategy',
+    title: 'Riset & Strategi Bisnis',
+    icon: <Lightbulb className="w-5 h-5" />,
+    subs: [
+      { title: 'Buyer Persona', icon: <Users className="w-4 h-4" /> },
+      { title: 'Analisa Kompetitor', icon: <BarChart2 className="w-4 h-4" /> },
+      { title: 'Inovasi Produk', icon: <FlaskConical className="w-4 h-4" /> }
+    ]
+  }
+];
+
+const CLARIFICATION_DB = {
+  'Logo Brand': ['Kesan emosional paling dominan apa yang ingin ditanamkan di benak pelanggan pada pandangan pertama?', 'Apakah ada elemen, bentuk, atau warna pantangan yang TIDAK BOLEH digunakan dalam logo ini?'],
+  'Daftar Menu': ['Apakah ada instruksi khusus terkait penulisan harga?', 'Adakah menu khusus yang memerlukan ikon penanda khusus di desain nanti?'],
+  'Desain Kemasan': ['Apakah ada warna dominan tertentu yang wajib ada atau justru harus dihindari pada kemasan ini?', 'Elemen grafis apa yang ingin paling ditonjolkan?'],
+  'Poster & Spanduk': ['Elemen teks mana yang ingin dijadikan Headline utama dengan ukuran paling besar?', 'Apakah gambar latar belakang sebaiknya berupa foto realistis atau ilustrasi grafis/vektor?'],
+  'Jadwal Konten': ['Apakah Anda memiliki kapasitas untuk memproduksi video wajah (tampil di depan kamera), atau lebih memilih konten faceless?', 'Apakah ada hari tertentu dalam seminggu di mana bisnis Anda tutup atau tidak memiliki waktu untuk editing?'],
+  'Script Video Pendek': ['Berapa target durasi pasti untuk video ini (misal: di bawah 30 detik)?', 'Apakah Anda sudah memiliki aset produk yang akan disorot, atau mengandalkan rekaman video stok?'],
+  'Caption & Hashtag': ['Apakah ada fitur unik pada produk di foto ini yang ingin Anda tonjolkan secara spesifik?', 'Apakah foto ini merupakan bagian dari kampanye musiman tertentu?'],
+  'Riset Ide Konten': ['Apakah Anda ingin edukasi ini disampaikan dengan gaya pakar formal atau layaknya teman yang sedang bercerita?', 'Apakah ada satu poin kesalahan umum dari pelanggan di industri Anda yang ingin Anda luruskan?'],
+  'Deskripsi Marketplace': ['Kata kunci spesifik apa yang paling sering dicari pelanggan saat mencari produk ini?', 'Masalah terbesar apa yang sebenarnya sedang dihindari oleh pembeli saat memutuskan membeli produk tersebut?'],
+  'Teks Iklan': ['Apakah ada garansi spesifik atau jaminan yang bisa Anda berikan untuk menurunkan keraguan pembeli?', 'Berapa rentang usia pasti dan minat spesifik dari target audiens yang akan melihat iklan ini?'],
+  'Broadcast WA': ['Apakah ada gambar, brosur PDF, atau link katalog yang akan dilampirkan bersama pesan ini?', 'Kapan waktu pengiriman broadcast yang Anda rencanakan?'],
+  'Landing Page': ['Adakah garansi spesifik atau fitur keunggulan unik yang ingin sangat ditonjolkan?', 'Apakah ada batasan waktu (urgency) atau batasan kuota tertentu untuk promo ini?'],
+  'Balasan Chat': ['Apakah ada standar waktu respons operasional atau batas waktu tertentu yang perlu diinformasikan kepada pelanggan?', 'Apakah ada tautan (link) spesifik, nomor kontak, atau halaman panduan yang perlu disematkan?'],
+  'Penanganan Komplain': ['Apakah ada syarat khusus yang harus dipenuhi pelanggan untuk mengklaim kompensasi ini?', 'Apakah Anda ingin balasan ini bernada sangat formal seperti dari pihak manajemen, atau tetap hangat seperti dari CS?'],
+  'Resi & Pengiriman': ['Apakah ada link pelacakan khusus atau website ekspedisi yang biasa Anda arahkan untuk pelanggan?', 'Apakah Anda ingin menyisipkan kode promo khusus repeat order di akhir pesan ini?'],
+  'FAQ': ['Apakah FAQ ini nantinya akan dipasang di Website, disematkan di Instagram Highlight, atau sebagai Balasan Cepat WA?', 'Apakah ada sapaan khusus yang wajib digunakan di setiap jawaban?'],
+  'Buyer Persona': ['Apakah ada hobi, minat, atau kebiasaan spesifik yang biasa disukai oleh pembeli ideal ini?', 'Platform media sosial apa yang paling sering mereka gunakan untuk mencari informasi atau hiburan?'],
+  'Analisa Kompetitor': ['Apakah ada satu strategi atau kampanye spesifik dari kompetitor yang sangat sukses dan ingin Anda pelajari?', 'Di platform mana kompetitor Anda paling aktif dan mendapatkan interaksi tertinggi?'],
+  'Inovasi Produk': ['Apakah ada bahan baku spesifik yang ingin Anda manfaatkan untuk inovasi ini?', 'Inovasi ini ditujukan untuk menaikkan harga jual (premium) atau menekan biaya (ekonomis)?'],
+};
+
+// --- FALLBACK UNTUK CLIPBOARD IFRAME ---
+const fallbackCopyTextToClipboard = (text) => {
+  const textArea = document.createElement("textarea");
+  textArea.value = text;
+  textArea.style.top = "0";
+  textArea.style.left = "0";
+  textArea.style.position = "fixed";
+  document.body.appendChild(textArea);
+  textArea.focus();
+  textArea.select();
+  try {
+    document.execCommand('copy');
+  } catch (err) {
+    console.error('Fallback: Oops, unable to copy', err);
+  }
+  document.body.removeChild(textArea);
+};
+
+export default function App() {
+  const [token, setToken] = useState('');
+  const isTokenValid = token === '1';
+
+  const [step, setStep] = useState(1);
+  const [expandedCategory, setExpandedCategory] = useState(HOME_CATEGORY.id);
+  const [activeCategory, setActiveCategory] = useState(HOME_CATEGORY);
+  const [activeSubMenu, setActiveSubMenu] = useState('Beranda');
+  
+  const [basicData, setBasicData] = useState({
+    brandName: '', industry: '', targetMarket: '', coreValues: '', visualPreference: 'Belum ada ide (Bebas / Auto-Generate)',
+    fbType: 'Kedai Teh / Minuman Herbal (Teh artisan, white-label)', fbTarget: 'Pelajar & Mahasiswa (Harga hemat, porsi memuaskan)', fbVisual: 'Bersih & Minimalis (Clean & Minimalist, dominan white space)', fbFormat: 'Buku Menu (Banyak halaman, detail)', rawMenuList: '', signatureDish: '',
+    pkgCategory: 'Makanan & Minuman (F&B, konsumsi)', pkgType: 'Standing Pouch / Plastik Klip (Untuk snack, bubuk)', pkgVisual: 'Bersih & Minimalis (Clean, modern, banyak ruang kosong)', pkgBrand: '', pkgUsp: '',
+    posterPurpose: 'Promosi Diskon / Flash Sale (Fokus pada harga coret)', posterPlatform: 'Feed Media Sosial (Kotak 1:1 atau 4:5 untuk IG/FB)', posterVisual: 'Bersih & Minimalis (Elegan, fokus pada tipografi dan ruang kosong)', posterText: '', posterAssets: '',
+    socPlatform: 'Instagram & TikTok (Fokus visual & video pendek vertikal)', socTarget: 'Meningkatkan Awareness (Mencari followers/subscribers baru)', socFreq: 'Santai (3-4 kali seminggu, fokus kualitas)', socNiche: '', socPromo: '',
+    vidPlatform: 'TikTok & IG Reels (Fokus tren & visual cepat)', vidFormat: 'Talking Head (Bicara langsung menatap kamera)', vidTone: 'Edukatif & Profesional (Informatif, pakar)', vidTopic: '', vidCta: 'Klik Keranjang Kuning / Link Pembelian (Konversi langsung)',
+    capPlatform: 'Instagram (Feed / Reels) (Estetik, rapi, banyak hashtag)', capGoal: 'Edukasi & Informasi (Berbagi tips/fakta)', capTone: 'Profesional & Informatif (Baku, sopan, lugas)', capVisualRef: '', capImageName: '',
+    eduPilar: 'Edukasi Teknis & Tutorial (Contoh: Cara pakai, tips praktis)', eduTarget: '', eduNiche: '', eduProduct: '',
+    mktPlatform: 'Shopee (Fokus pada promo, gaya bahasa santai, banyak emoji)', mktProductName: '', mktSpecs: '', mktTone: 'Emosional & Menenangkan (Cocok untuk produk kesehatan, teh, perawatan)', mktWarranty: '',
+    adPlatform: 'Facebook & Instagram Ads (Teks panjang, fokus pada cerita dan edukasi masalah)', adGoal: 'Konversi / Jualan Langsung (Hard-selling, ajakan klik link)', adPromo: '', adProblem: '', adSolution: '',
+    waPurpose: 'Peluncuran Produk / Menu Baru (Mengenalkan inovasi terbaru)', waTarget: 'Pelanggan Setia / VIP (Pernah beli lebih dari sekali)', waTone: 'Hangat & Akrab (Menggunakan sapaan Kak/Sis/Agan)', waOffer: '', waCta: '',
+    lpPurpose: 'Penjualan Langsung / Hard Selling (Fokus pada konversi dan transfer uang)', lpTarget: '', lpProblem: '', lpOffer: '', lpProof: '',
+    chatCategory: 'Pertanyaan Produk & Harga (Tanya spek, stok, pricelist)', chatTone: 'Hangat & Akrab (Menggunakan sapaan Kak/Sis/Min)', chatCoreAnswer: '', chatAction: '',
+    compEmotion: 'Kecewa Ringan (Hanya bertanya atau memberi kritik saran)', compRootCause: 'Keterlambatan Pengiriman (Kesalahan Kurir/Ekspedisi)', compCompensation: 'Pengembalian Dana Penuh (Refund 100%)', compFacts: '',
+    resiType: 'Konfirmasi Pesanan Baru (Memberitahu uang masuk dan pesanan diproses)', resiTone: 'Hangat & Akrab (Cocok untuk baju, makanan kekinian, kosmetik)', resiCourier: '', resiExtra: '',
+    faqBusiness: '', faqTopic: 'Seputar Bahan, Kualitas & Spesifikasi Produk (Bahan, ukuran, cara pakai)', faqTone: 'Profesional & Informatif (Lugas, jelas, dan dapat dipercaya)', faqRules: '',
+    bpCategory: '', bpPrice: 'Menengah / Standar Pasar (Keseimbangan antara harga dan kualitas produk)', bpProblem: '', bpDemographic: '',
+    compNiche: '', compName: '', compStrength: 'Harga Jauh Lebih Murah & Promo Agresif (Banting harga pasar)', compWeakness: '', compGoal: 'Mencari Celah untuk Inovasi Produk Baru (Fokus R&D produk)',
+    inovCategory: '', inovFocus: 'Meningkatkan Kemasan & Tampilan Visual (Rebranding/Face-lift)', inovTarget: '', inovTrend: 'Minimalis, Bersih & Modern (Elegan, rapi, fokus pada fungsi)', inovConstraint: ''
+  });
+
+  const [questions, setQuestions] = useState([]);
+  const [answers, setAnswers] = useState(['', '']);
+  const [finalPrompt, setFinalPrompt] = useState('');
+  const [generatedImages, setGeneratedImages] = useState([]);
+  const [generatedPrompts, setGeneratedPrompts] = useState([]);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [copiedPromptIndex, setCopiedPromptIndex] = useState(null);
+  
+  const generateTimeoutRef = useRef(null);
+
+  const needsImage = ['Logo Brand', 'Daftar Menu', 'Desain Kemasan', 'Poster & Spanduk'].includes(activeSubMenu);
+
+  useEffect(() => {
+    if (generateTimeoutRef.current) clearTimeout(generateTimeoutRef.current);
+    setIsGenerating(false);
+    setStep(1);
+    setAnswers(['', '']);
+    setGeneratedImages([]);
+    setGeneratedPrompts([]);
+    setCopiedPromptIndex(null);
+    setQuestions(CLARIFICATION_DB[activeSubMenu] || ['Klarifikasi spesifikasi kebutuhan Anda?', 'Ada hal lain yang perlu diperhatikan?']);
+  }, [activeSubMenu, activeCategory]);
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setBasicData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleFileChange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+      setBasicData(prev => ({ ...prev, capImageName: e.target.files[0].name }));
+    }
+  };
+
+  const handleNextToClarification = () => {
+    if (activeSubMenu === 'Daftar Menu') {
+      if (!basicData.brandName || !basicData.rawMenuList || !basicData.signatureDish) { alert("Mohon lengkapi Nama Brand, Daftar Menu Mentah, dan Menu Andalan."); return; }
+    } else if (activeSubMenu === 'Desain Kemasan') {
+      if (!basicData.pkgBrand || !basicData.pkgUsp) { alert("Mohon lengkapi Nama Brand & Varian, serta Nilai Jual Utama (USP)."); return; }
+    } else if (activeSubMenu === 'Poster & Spanduk') {
+      if (!basicData.posterText) { alert("Mohon lengkapi Teks Promosi (konten wajib poster) terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Jadwal Konten') {
+      if (!basicData.socNiche) { alert("Mohon lengkapi Niche / Industri Bisnis terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Script Video Pendek') {
+      if (!basicData.vidTopic) { alert("Mohon lengkapi Topik atau Ide Video terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Caption & Hashtag') {
+      if (!basicData.capVisualRef && !basicData.capImageName) { alert("Mohon unggah foto produk atau masukkan link foto referensi terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Riset Ide Konten') {
+      if (!basicData.eduTarget || !basicData.eduNiche || !basicData.eduProduct) { alert("Mohon lengkapi Target Audiens, Niche Bisnis, dan Produk untuk Soft-Selling terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Deskripsi Marketplace') {
+      if (!basicData.mktProductName || !basicData.mktSpecs) { alert("Mohon lengkapi Nama Lengkap Produk dan Spesifikasi & Keunggulan Utama terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Teks Iklan') {
+      if (!basicData.adPromo || !basicData.adProblem || !basicData.adSolution) { alert("Mohon lengkapi Penawaran Spesial, Masalah Utama, dan Nama Produk & Solusi."); return; }
+    } else if (activeSubMenu === 'Broadcast WA') {
+      if (!basicData.waOffer || !basicData.waCta) { alert("Mohon lengkapi Isi Penawaran Utama dan Tindakan yang Diharapkan (CTA)."); return; }
+    } else if (activeSubMenu === 'Landing Page') {
+      if (!basicData.lpTarget || !basicData.lpProblem || !basicData.lpOffer) { alert("Mohon lengkapi Target Audiens, Masalah Terbesar, dan Penawaran Utama terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Balasan Chat') {
+      if (!basicData.chatCoreAnswer || !basicData.chatAction) { alert("Mohon lengkapi Jawaban Inti dan Tindakan Lanjutan terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Penanganan Komplain') {
+      if (!basicData.compFacts) { alert("Mohon lengkapi Fakta Singkat Kejadian terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Resi & Pengiriman') {
+      if (!basicData.resiCourier) { alert("Mohon lengkapi Kurir & Estimasi Waktu terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'FAQ') {
+      if (!basicData.faqBusiness || !basicData.faqRules) { alert("Mohon lengkapi Kategori Bisnis dan Fakta & Aturan Toko terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Buyer Persona') {
+      if (!basicData.bpCategory || !basicData.bpProblem) { alert("Mohon lengkapi Kategori Produk dan Masalah Utama Pelanggan terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Analisa Kompetitor') {
+      if (!basicData.compNiche || !basicData.compName || !basicData.compWeakness) { alert("Mohon lengkapi Kategori Industri, Nama Kompetitor, dan Kelemahan Kompetitor terlebih dahulu."); return; }
+    } else if (activeSubMenu === 'Inovasi Produk') {
+      if (!basicData.inovCategory || !basicData.inovTarget || !basicData.inovConstraint) { alert("Mohon lengkapi Kategori Produk, Target Pasar Baru, dan Kendala Produksi terlebih dahulu."); return; }
+    } else {
+      if (!basicData.brandName || !basicData.industry || !basicData.targetMarket) { alert("Mohon isi Nama Brand, Industri, dan Target Pasar terlebih dahulu."); return; }
+    }
+    setStep(2);
+  };
+
+  const handleGeneratePrompt = async () => {
+    if (!answers[0] || !answers[1]) {
+      alert("Mohon jawab pertanyaan klarifikasi agar hasil lebih presisi.");
+      return;
+    }
+    
+    setIsGenerating(true);
+    if (generateTimeoutRef.current) clearTimeout(generateTimeoutRef.current);
+    
+    try {
+      const systemPrompt = buildPromptEngine(activeCategory.id, activeSubMenu, basicData, questions, answers);
+      
+      let currentPromptsForState = [];
+
+      if (activeSubMenu === 'Logo Brand') {
+        const base = `High resolution, professional logo design for ${basicData.brandName}. Industry: ${basicData.industry}. Core Values: ${basicData.coreValues}. Style: ${basicData.visualPreference}. Concept Focus: ${answers[0]}. Avoid: ${answers[1]}. Clean white background, corporate identity, 8k resolution, highly detailed, no text.`;
+        currentPromptsForState = [
+          `${base} Variation 1: Clean and minimalist geometric.`,
+          `${base} Variation 2: Abstract and modern symbol.`,
+          `${base} Variation 3: Bold, creative, and luxurious.`
+        ];
+      } else if (activeSubMenu === 'Desain Kemasan') {
+        const base = `Product packaging design for ${basicData.pkgBrand}. Category: ${basicData.pkgCategory}. Type: ${basicData.pkgType}. Style: ${basicData.pkgVisual}. Key Feature: ${basicData.pkgUsp}. Commercial product photography, 8k resolution, studio lighting, photorealistic.`;
+        currentPromptsForState = [
+          `${base} Variation 1: Front view mockup with clean background.`,
+          `${base} Variation 2: Aesthetic lifestyle setting.`,
+          `${base} Variation 3: Dynamic angle view with dramatic lighting.`
+        ];
+      } else if (activeSubMenu === 'Poster & Spanduk') {
+        const base = `Background design template for ${basicData.posterPurpose} poster. Platform: ${basicData.posterPlatform}. Style: ${basicData.posterVisual}. Color theme: professional and striking. Lots of empty negative space for text overlay. Clean, 8k resolution.`;
+        currentPromptsForState = [
+          `${base} Variation 1: Vibrant, energetic and modern.`,
+          `${base} Variation 2: Clean, dark mode and elegant.`,
+          `${base} Variation 3: Creative abstract minimalist pattern.`
+        ];
+      } else if (activeSubMenu === 'Daftar Menu') {
+        const base = `Restaurant menu background layout for ${basicData.brandName}, ${basicData.fbType}. Style: ${basicData.fbVisual}. Format: ${basicData.fbFormat}. Food photography style, plenty of empty white space/negative space for text overlay, appetizing.`;
+        currentPromptsForState = [
+          `${base} Variation 1: Top down view with ingredients on the side.`,
+          `${base} Variation 2: Clean minimalist elegant texture.`,
+          `${base} Variation 3: Warm lighting, rustic feel.`
+        ];
+      }
+
+      const resultText = await callGeminiAPI(systemPrompt);
+      setFinalPrompt(resultText);
+
+      // Mengeksekusi API Image secara berurutan untuk mencegah rate limit 401/429
+      let imgResults = [];
+      if (currentPromptsForState.length > 0) {
+        for (let i = 0; i < currentPromptsForState.length; i++) {
+          if (i > 0) {
+            await new Promise(resolve => setTimeout(resolve, 3500)); // Jeda untuk mencegah rate limit
+          }
+          
+          let res = await callImagenAPI(currentPromptsForState[i]);
+          
+          // Fallback jika API gagal (biasanya karena input user memicu filter keamanan Imagen)
+          if (!res && activeSubMenu === 'Logo Brand') {
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            res = await callImagenAPI(`Clean and professional minimalist logo design for ${basicData.brandName || 'Brand'}, high resolution, white background, no text.`);
+          }
+          
+          if (res) imgResults.push(res);
+        }
+        
+        // Memastikan hasil logo selalu konsisten berjumlah 3 buah
+        if (activeSubMenu === 'Logo Brand') {
+          let attempts = 0;
+          while (imgResults.length < 3 && attempts < 3) {
+            attempts++;
+            await new Promise(resolve => setTimeout(resolve, 3500));
+            const extraRes = await callImagenAPI(`Modern abstract logo symbol for ${basicData.brandName || 'Brand'} variation ${imgResults.length + 1}, clean white background, vector art.`);
+            if (extraRes) imgResults.push(extraRes);
+          }
+        }
+      }
+      
+      setGeneratedImages(imgResults);
+      setGeneratedPrompts(
+        activeSubMenu === 'Logo Brand' && currentPromptsForState.length > 0
+          ? [currentPromptsForState[0].replace(' Variation 1: Clean and minimalist geometric.', '')]
+          : currentPromptsForState
+      );
+      setStep(3);
+    } catch (err) {
+      console.error("Error generating content:", err);
+      alert("Terjadi kesalahan teknis saat menghubungi AI. Silakan coba kembali.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const copyToClipboard = () => {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(finalPrompt).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }).catch(() => {
+        fallbackCopyTextToClipboard(finalPrompt);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      });
+    } else {
+      fallbackCopyTextToClipboard(finalPrompt);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const downloadImage = (base64Data, index) => {
+    const link = document.createElement('a');
+    link.href = base64Data;
+    link.download = `${activeSubMenu.replace(/\s+/g, '_').toLowerCase()}_konsep_HD_${index + 1}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const buildPromptEngine = (catId, subMenu, data, qs, ans) => {
+    const { brandName, industry, targetMarket, coreValues, visualPreference, fbType, fbTarget, fbVisual, fbFormat, rawMenuList, signatureDish, pkgCategory, pkgType, pkgVisual, pkgBrand, pkgUsp, posterPurpose, posterPlatform, posterVisual, posterText, posterAssets, socPlatform, socTarget, socFreq, socNiche, socPromo, vidPlatform, vidFormat, vidTone, vidTopic, vidCta, capPlatform, capGoal, capTone, capVisualRef, capImageName, eduPilar, eduTarget, eduNiche, eduProduct, mktPlatform, mktProductName, mktSpecs, mktTone, mktWarranty, adPlatform, adGoal, adPromo, adProblem, adSolution, waPurpose, waTarget, waTone, waOffer, waCta, lpPurpose, lpTarget, lpProblem, lpOffer, lpProof, chatCategory, chatTone, chatCoreAnswer, chatAction, compEmotion, compRootCause, compCompensation, compFacts, resiType, resiTone, resiCourier, resiExtra, faqBusiness, faqTopic, faqTone, faqRules, bpCategory, bpPrice, bpProblem, bpDemographic, compNiche, compName, compStrength, compWeakness, compGoal, inovCategory, inovFocus, inovTarget, inovTrend, inovConstraint } = data;
+    
+    let role = ""; let systemInstruction = ""; let formatOutput = ""; let specificGuidelines = ""; let contextBlock = "";
+    const FACELESS_RULE = "\n- **ATURAN KARAKTER:** Jika butuh karakter, pastikan instruksi ke AI: 'faceless, no eyebrows, no eyes, no nose, no mouth'.";
+
+    switch (catId) {
+      case 'branding':
+        if (subMenu === 'Logo Brand') {
+          role = "Senior Brand Identity Expert";
+          systemInstruction = `Bertindaklah sebagai ${role}. Rancang identitas visual komprehensif untuk: ${subMenu}.`;
+          formatOutput = `Sajikan 3 Opsi Konsep Logo. Detailkan Nama Konsep, Filosofi (Bentuk & Warna), Rekomendasi Font.`;
+          specificGuidelines = `- Preferensi Visual: ${visualPreference}. Fokus pada ${ans[0]}. Hindari: ${ans[1]}.`;
+          contextBlock = `* Brand: ${brandName}\n* Industri: ${industry}\n* Target: ${targetMarket}\n* Nilai: ${coreValues}`;
+        } else if (subMenu === 'Daftar Menu') {
+          role = "Senior Menu Engineer";
+          systemInstruction = `Bertindaklah sebagai ${role}. Rombak daftar makanan mentah menjadi struktur yang profesional.`;
+          formatOutput = `Sajikan Kerangka Menu & Copywriting Kuliner (deskripsi 1-2 kalimat per menu yang menggugah selera).`;
+          specificGuidelines = `- Gaya Visual: ${fbVisual}. Hero Item: ${signatureDish}. Format: ${fbFormat}`;
+          contextBlock = `* Brand: ${brandName}\n* Tipe F&B: ${fbType}\n* Daftar:\n${rawMenuList}`;
+        } else if (subMenu === 'Desain Kemasan') {
+          role = "Senior Packaging Designer";
+          systemInstruction = `Bertindaklah sebagai ${role}. Rancang konsep visual kemasan produk yang menarik di rak.`;
+          formatOutput = `Sajikan 3 Alternatif Konsep Tata Letak Kemasan. Jelaskan warna, font, dan penempatan elemen.`;
+          specificGuidelines = `- Jenis Kemasan: ${pkgType}. Gaya: ${pkgVisual}. USP Utama: ${pkgUsp}. Warna/Elemen: Perhatikan ${ans[0]} dan ${ans[1]}.`;
+          contextBlock = `* Produk: ${pkgBrand}\n* Kategori: ${pkgCategory}`;
+        } else if (subMenu === 'Poster & Spanduk') {
+          role = "Senior Art Director";
+          systemInstruction = `Bertindaklah sebagai ${role}. Rancang design brief dan layout poster promo.`;
+          formatOutput = `Sajikan Design Brief & Hierarki Visual (Headline, Sub, Body, CTA) beserta palet warna.`;
+          specificGuidelines = `- Tujuan: ${posterPurpose}. Platform: ${posterPlatform}. Gaya: ${posterVisual}. Teks Wajib: ${posterText}.`;
+          contextBlock = `* Aset Dimiliki: ${posterAssets || 'Mulai dari awal'}`;
+        } else {
+          role = "Branding Expert";
+          systemInstruction = `Bertindaklah sebagai ${role}. Hasilkan konsep visual untuk: ${subMenu}.`;
+          formatOutput = "Berikan konsep utama, mood visual, dan elemen.";
+          specificGuidelines = "Estetika clean dan profesional.";
+          contextBlock = `* Brand: ${brandName}\n* Target: ${targetMarket}`;
+        }
+        break;
+      
+      case 'socmed':
+        if (subMenu === 'Jadwal Konten') {
+          role = "Senior Content Planner";
+          systemInstruction = `Rancang kalender konten 30 hari yang terstruktur.`;
+          formatOutput = `Berikan TABEL 30 hari (Hari, Format, Pilar, Topik, Hook).`;
+          specificGuidelines = `- Platform: ${socPlatform}. Frekuensi: ${socFreq}. Target: ${socTarget}. Promo: ${socPromo}.`;
+          contextBlock = `* Niche: ${socNiche}`;
+        } else if (subMenu === 'Script Video Pendek') {
+          role = "Scriptwriter TikTok/Reels";
+          systemInstruction = `Susun naskah video vertikal dengan hook kuat.`;
+          formatOutput = `Sajikan 3 Hook, Tabel Skrip (Durasi, Visual, Audio), dan Hashtag.`;
+          specificGuidelines = `- Platform: ${vidPlatform}. Format: ${vidFormat}. Tone: ${vidTone}. Topik: ${vidTopic}. CTA: ${vidCta}.`;
+          contextBlock = `* Info: -`;
+        } else if (subMenu === 'Caption & Hashtag') {
+          role = "Social Media Copywriter";
+          systemInstruction = `Rangkai caption berdasarkan analisis visual dari foto referensi.`;
+          formatOutput = `Sajikan 3 alternatif caption (Storytelling, Singkat, Question-based) dan Hashtag.`;
+          specificGuidelines = `- Platform: ${capPlatform}. Goal: ${capGoal}. Tone: ${capTone}.`;
+          contextBlock = `* Gambar: ${capImageName || capVisualRef}`;
+        } else if (subMenu === 'Riset Ide Konten') {
+          role = "Edu-tainment Expert";
+          systemInstruction = `Hasilkan ide konsep konten edukasi/hiburan dengan soft-selling produk.`;
+          formatOutput = `Berikan 3 ide konten (Hook, Nilai Edukasi, Visual, Soft-Selling).`;
+          specificGuidelines = `- Pilar: ${eduPilar}. Target: ${eduTarget}.`;
+          contextBlock = `* Niche: ${eduNiche}\n* Produk Disisipkan: ${eduProduct}`;
+        }
+        break;
+
+      case 'sales':
+        if (subMenu === 'Deskripsi Marketplace') {
+          role = "SEO Specialist";
+          systemInstruction = `Racik spesifikasi mentah menjadi deskripsi marketplace yang ramah SEO dan scannable.`;
+          formatOutput = `Sajikan struktur: Hook, Manfaat, Spesifikasi, Pengiriman, CTA. Gunakan Bold.`;
+          specificGuidelines = `- Platform: ${mktPlatform}. Tone: ${mktTone}.`;
+          contextBlock = `* Produk: ${mktProductName}\n* Specs: ${mktSpecs}\n* Garansi: ${mktWarranty}`;
+        } else if (subMenu === 'Teks Iklan') {
+          role = "Digital Ads Copywriter";
+          systemInstruction = `Rancang 3 variasi teks iklan konversi tinggi menggunakan formula copywriting.`;
+          formatOutput = `Sajikan 3 variasi ad copy (Paragraf mengalir, tanpa list kaku).`;
+          specificGuidelines = `- Platform: ${adPlatform}. Goal: ${adGoal}. Promo: ${adPromo}.`;
+          contextBlock = `* Produk: ${adSolution}\n* Masalah: ${adProblem}`;
+        } else if (subMenu === 'Broadcast WA') {
+          role = "WhatsApp Marketing Expert";
+          systemInstruction = `Tulis pesan Broadcast WA yang personal dan anti-spam.`;
+          formatOutput = `Sajikan 3 variasi pesan (Singkat, Menengah, Storytelling) dan tips pengiriman.`;
+          specificGuidelines = `- Tujuan: ${waPurpose}. Target: ${waTarget}. Tone: ${waTone}. CTA: ${waCta}.`;
+          contextBlock = `* Penawaran: ${waOffer}`;
+        } else if (subMenu === 'Landing Page') {
+          role = "Landing Page Conversion Expert";
+          systemInstruction = `Rancang struktur teks Landing Page berkonversi tinggi dari Headline ke CTA.`;
+          formatOutput = `Sajikan urutan: Hero, Agitation, Solusi/Promo, Social Proof, CTA.`;
+          specificGuidelines = `- Tujuan: ${lpPurpose}. Target: ${lpTarget}.`;
+          contextBlock = `* Masalah: ${lpProblem}\n* Promo: ${lpOffer}\n* Kredibilitas: ${lpProof}`;
+        }
+        break;
+
+      case 'ops':
+        if (subMenu === 'Balasan Chat') {
+          role = "Senior CX Manager";
+          systemInstruction = `Rancang teks balasan CS yang solutif dari jawaban mentah operasional.`;
+          formatOutput = `Sajikan 3 variasi balasan (Singkat, Detail, Santai). DILARANG menggunakan bullet points.`;
+          let chatLogic = (chatCategory && chatCategory.includes("Komplain")) ? "Gunakan kerangka resolusi konflik, minta maaf tulus." : "Jawab spesifik dan arahkan CTA.";
+          specificGuidelines = `- Kategori: ${chatCategory}. Tone: ${chatTone}. CTA Akhir: ${chatAction}. Logika: ${chatLogic}`;
+          contextBlock = `* Jawaban Inti: ${chatCoreAnswer}`;
+        } else if (subMenu === 'Penanganan Komplain') {
+          role = "Pakar Resolusi Konflik";
+          systemInstruction = `Rancang teks balasan untuk menangani komplain secara profesional dan meredakan emosi.`;
+          formatOutput = `Sajikan 3 variasi balasan (Empati Tinggi, Cepat, Formal).`;
+          specificGuidelines = `- Emosi: ${compEmotion}. Akar: ${compRootCause}. Kompensasi: ${compCompensation}.`;
+          contextBlock = `* Fakta: ${compFacts}`;
+        } else if (subMenu === 'Resi & Pengiriman') {
+          role = "Pakar Logistik E-commerce";
+          systemInstruction = `Rangkai pesan operasional pengiriman yang menghilangkan kecemasan pembeli.`;
+          formatOutput = `Sajikan 3 variasi pesan (Lengkap, Cepat, Antusias).`;
+          specificGuidelines = `- Tipe: ${resiType}. Tone: ${resiTone}. Kurir: ${resiCourier}.`;
+          contextBlock = `* Info Tambahan: ${resiExtra}`;
+        } else if (subMenu === 'FAQ') {
+          role = "Customer Success Specialist";
+          systemInstruction = `Susun daftar FAQ meramu informasi mentah menjadi jawaban ramah pelanggan.`;
+          formatOutput = `Sajikan 3-5 Q&A yang jelas. Dilarang menggunakan bullet point di dalam jawaban.`;
+          specificGuidelines = `- Bisnis: ${faqBusiness}. Topik: ${faqTopic}. Tone: ${faqTone}.`;
+          contextBlock = `* Aturan Mentah: ${faqRules}`;
+        }
+        break;
+
+      case 'strategy':
+        if (subMenu === 'Buyer Persona') {
+          role = "Consumer Behavior Analyst";
+          systemInstruction = `Susun profil Buyer Persona komprehensif berdasarkan produk dan harga.`;
+          formatOutput = `Sajikan: Profil Fiktif, Psikografi, Perilaku Daya Beli, Pain Points, Pesan Pemasaran.`;
+          specificGuidelines = `- Kategori: ${bpCategory}. Harga: ${bpPrice}.`;
+          contextBlock = `* Masalah: ${bpProblem}\n* Demografi Awal: ${bpDemographic}`;
+        } else if (subMenu === 'Analisa Kompetitor') {
+          role = "Competitive Analyst";
+          systemInstruction = `Susun Analisa Kompetitor taktis dan langkah strategis merebut pasar.`;
+          formatOutput = `Sajikan: Ringkasan Posisi, Threats, Opportunities, Action Plan.`;
+          specificGuidelines = `- Tujuan: ${compGoal}. Kekuatan Pesaing: ${compStrength}. Kelemahan: ${compWeakness}.`;
+          contextBlock = `* Niche: ${compNiche}\n* Pesaing: ${compName}`;
+        } else if (subMenu === 'Inovasi Produk') {
+          role = "Product Innovation Consultant";
+          systemInstruction = `Rancang ide inovasi realistis berdaya jual tinggi mematuhi batasan budget.`;
+          formatOutput = `Sajikan 3 ide inovasi (Nama, Eksekusi, USP, Siasat Kendala).`;
+          specificGuidelines = `- Fokus: ${inovFocus}. Target: ${inovTarget}. Tren: ${inovTrend}. SANGAT REALISTIS WAJIB: ${inovConstraint}.`;
+          contextBlock = `* Produk Saat Ini: ${inovCategory}`;
+        }
+        break;
+    }
+
+    return `
+${systemInstruction}
+Konteks:
+${contextBlock}
+
+Klarifikasi Ekstra (Wajib diterapkan):
+* ${qs[0]} : ${ans[0]}
+* ${qs[1]} : ${ans[1]}
+
+PANDUAN EKSEKUSI:
+${specificGuidelines}
+${FACELESS_RULE}
+
+FORMAT OUTPUT:
+${formatOutput}
+
+Berikan KONTEN AKHIR Anda sekarang dalam Bahasa Indonesia yang natural.`.trim();
+  };
+
+  return (
+    <div className="min-h-screen bg-[#020205] font-sans text-white flex flex-col md:flex-row relative overflow-hidden selection:bg-[#00F2A6]/30 selection:text-white">
+      
+      <div className="fixed inset-0 z-0 pointer-events-none">
+        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-[radial-gradient(circle,rgba(26,11,46,0.7)_0%,rgba(26,11,46,0)_70%)] mix-blend-screen"></div>
+        <div className="absolute top-[20%] right-[-10%] w-[40%] h-[60%] bg-[radial-gradient(circle,rgba(0,242,166,0.08)_0%,rgba(0,242,166,0)_70%)] mix-blend-screen"></div>
+        <div className="absolute bottom-[-20%] left-[20%] w-[50%] h-[50%] bg-[radial-gradient(circle,rgba(188,0,255,0.12)_0%,rgba(188,0,255,0)_70%)] mix-blend-screen"></div>
+      </div>
+
+      <div className="w-full md:w-72 bg-[#0B0C15]/80 backdrop-blur-2xl border-r border-[#1E202E] flex-shrink-0 shadow-[0_0_30px_rgba(0,0,0,0.5)] md:min-h-screen z-20 flex flex-col relative">
+        <div className="p-6 border-b border-[#1E202E] flex items-center gap-3 relative">
+          <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-[#00F2A6]/0 via-[#00F2A6]/30 to-[#00F2A6]/0"></div>
+          <div className="relative p-[1.5px] rounded-lg overflow-hidden shadow-[0_0_15px_rgba(0,242,166,0.3)] shrink-0">
+            <span className="absolute inset-0 bg-gradient-to-br from-[#00F2A6] via-[#00FFFF] to-[#BC00FF]"></span>
+            <div className="relative p-2 bg-[#020205] rounded-[7px] flex items-center justify-center">
+              <svg width="0" height="0" className="absolute">
+                <linearGradient id="logo-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop stopColor="#00F2A6" offset="0%" /><stop stopColor="#00FFFF" offset="50%" /><stop stopColor="#BC00FF" offset="100%" />
+                </linearGradient>
+              </svg>
+              <Sparkles className="w-6 h-6 relative z-10" style={{ stroke: 'url(#logo-gradient)', strokeWidth: 2 }} />
+            </div>
+          </div>
+          <div>
+            <h1 className="font-bold text-lg leading-tight text-white tracking-wide">Tukang Desain</h1>
+            <p className="text-[10px] text-[#00F2A6] font-bold tracking-widest uppercase mt-0.5">v.1 PRO</p>
+          </div>
+        </div>
+        
+        <div className="p-4 flex-1 overflow-y-auto custom-scrollbar">
+          <div className="mb-6 bg-[#020205]/50 p-3 rounded-xl border border-[#1E202E]">
+            <label className="text-[10px] font-bold text-[#9494B8] mb-2 uppercase tracking-widest flex justify-between items-center">
+              Token Aktivasi {isTokenValid ? <Unlock className="w-3.5 h-3.5 text-[#00F2A6]" /> : <Lock className="w-3.5 h-3.5 text-[#FF5F56]" />}
+            </label>
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Masukkan Token..." className={`w-full px-3 py-2 rounded-lg bg-[#12141D] border text-sm text-white focus:outline-none transition-all shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70 ${isTokenValid ? 'border-[#00F2A6]/50 focus:border-[#00F2A6]' : 'border-[#2D3142] focus:border-[#FF5F56]'}`} />
+          </div>
+
+          <p className="text-xs font-semibold text-[#9494B8] mb-4 uppercase tracking-widest pl-2">Navigasi</p>
+          <div className="space-y-2">
+            <div className="mb-2">
+              <button onClick={() => { setActiveCategory(HOME_CATEGORY); setActiveSubMenu('Beranda'); setExpandedCategory('home'); setStep(1); }} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg outline-none border border-transparent transition-all hover:bg-[#1E202E]/40 hover:text-white text-left font-medium text-sm ${activeCategory.id === 'home' ? 'bg-gradient-to-r from-[#1A0B2E]/50 to-[#1A0B2E]/0 text-[#00F2A6] border-l-2 border-[#00F2A6] shadow-[inset_15px_0_20px_-15px_rgba(0,242,166,0.2)]' : 'text-[#CCCCCC]'}`}>
+                <span className={`${activeCategory.id === 'home' ? 'drop-shadow-[0_0_8px_rgba(0,242,166,0.8)]' : ''}`}>
+                  <Home className="w-5 h-5" />
+                </span>
+                Beranda
+              </button>
+            </div>
+
+            {MENU_CATEGORIES.map((cat) => (
+              <div key={cat.id} className="mb-2">
+                <button onClick={() => setExpandedCategory(expandedCategory === cat.id ? null : cat.id)} className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg outline-none border border-transparent transition-all hover:bg-[#1E202E]/40 hover:text-white text-left font-medium text-sm ${activeCategory.id === cat.id ? 'bg-gradient-to-r from-[#1A0B2E]/50 to-[#1A0B2E]/0 text-[#00F2A6] border-l-2 border-[#00F2A6] shadow-[inset_15px_0_20px_-15px_rgba(0,242,166,0.2)]' : 'text-[#CCCCCC]'}`}>
+                  <div className="flex items-center gap-3 pointer-events-none">
+                    <span className={`${activeCategory.id === cat.id ? 'drop-shadow-[0_0_8px_rgba(0,242,166,0.8)]' : ''}`}>
+                      {cat.icon}
+                    </span>
+                    {cat.title}
+                  </div>
+                  <ChevronRight className={`w-4 h-4 pointer-events-none transition-transform ${expandedCategory === cat.id ? 'rotate-90 text-[#00F2A6]' : ''}`} />
+                </button>
+                <div className={`overflow-hidden transition-all duration-300 ease-in-out ${expandedCategory === cat.id ? 'max-h-96 opacity-100 mt-2' : 'max-h-0 opacity-0'}`}>
+                  <div className="pl-11 space-y-1 pb-1">
+                    {cat.subs.map(sub => (
+                      <button key={sub.title} onClick={() => { if (activeSubMenu !== sub.title) { setActiveCategory(cat); setActiveSubMenu(sub.title); } else { setStep(1); } }} className={`w-full flex items-center gap-2 px-3 py-2 outline-none border rounded-md text-sm transition-all hover:bg-[#1E202E]/30 hover:text-[#00F2A6] ${activeSubMenu === sub.title ? 'bg-[#1E202E]/80 text-white font-medium border-[#1E202E] shadow-[0_0_10px_rgba(0,0,0,0.3)]' : 'text-[#9494B8] border-transparent'}`}>
+                        <span className="pointer-events-none flex items-center gap-2">{sub.icon} {sub.title}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto relative h-screen z-10 custom-scrollbar flex flex-col">
+        {activeSubMenu !== 'Beranda' && isTokenValid && (
+          <div className="bg-[#08090F]/80 backdrop-blur-xl border-b border-[#1E202E] px-8 py-6 sticky top-0 z-30 flex items-center justify-between">
+            <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-[#BC00FF]/0 via-[#BC00FF]/30 to-[#BC00FF]/0"></div>
+            <div>
+              <div className="flex items-center gap-2 text-sm text-[#9494B8] mb-1">
+                <span>{activeCategory.title}</span><ChevronRight className="w-4 h-4" /><span className="font-semibold text-[#00F2A6]">{activeSubMenu}</span>
+              </div>
+              <h2 className="text-2xl font-bold text-white tracking-wide">Buat Konten untuk "{activeSubMenu}"</h2>
+            </div>
+            <div className="hidden md:flex items-center gap-3">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 1 ? 'bg-[#00E5FF] text-black shadow-[0_0_15px_rgba(0,229,255,0.6)]' : 'bg-[#1E202E] text-[#9494B8]'}`}>1</div>
+              <div className={`w-12 h-1 transition-all duration-300 ${step >= 2 ? 'bg-[#BC00FF]' : 'bg-[#1E202E]'} rounded-full`}></div>
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 2 ? 'bg-[#BC00FF] text-white shadow-[0_0_15px_rgba(188,0,255,0.6)]' : 'bg-[#1E202E] text-[#9494B8]'}`}>2</div>
+              <div className={`w-12 h-1 transition-all duration-300 ${step >= 3 ? 'bg-[#00F2A6]' : 'bg-[#1E202E]'} rounded-full`}></div>
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300 ${step >= 3 ? 'bg-[#00F2A6] text-black shadow-[0_0_15px_rgba(0,242,166,0.6)]' : 'bg-[#1E202E] text-[#9494B8]'}`}>3</div>
+            </div>
+          </div>
+        )}
+
+        <div className={`flex-1 ${activeSubMenu === 'Beranda' || !isTokenValid ? '' : 'p-8 max-w-4xl mx-auto pb-24'} w-full relative`}>
+          
+          {activeSubMenu === 'Beranda' ? (
+            <div className="h-full flex flex-col items-center justify-center text-center px-6 md:px-12 animate-in fade-in relative z-10 min-h-[80vh]">
+               <div className="bg-gradient-to-b from-[#00F2A6]/20 to-[#00F2A6]/0 p-1 rounded-full mb-8">
+                  <div className="bg-[#020205] p-4 rounded-full border border-[#00F2A6]/30">
+                    <Sparkles className="w-12 h-12 text-[#00F2A6]" />
+                  </div>
+               </div>
+               <h1 className="text-4xl md:text-6xl font-extrabold text-white mb-6">Selamat Datang di <br/><span className="text-transparent bg-clip-text bg-gradient-to-r from-[#00F2A6] via-[#00FFFF] to-[#BC00FF]">Tukang Desain</span> v.1 PRO</h1>
+               <p className="text-[#9494B8] text-lg md:text-xl max-w-2xl mb-6 font-light">Tools canggih untuk semua kebutuhan bisnis Anda. Bayangkan memiliki asisten bisnis pribadi yang siap bantu membuat Branding & Desain, Ide Konten sebulan penuh, hingga Riset & Strategi Bisnis. Dirancang khusus untuk UMKM dan Kreator Digital agar bisa bekerja lebih cepat, tampil lebih profesional, dan mendominasi pasar hanya dalam hitungan detik.</p>
+               <div className="bg-[#00F2A6]/10 border border-[#00F2A6]/20 px-6 py-3 rounded-full mb-10"><p className="text-[#CCCCCC] text-sm md:text-base font-medium">Belum punya akses tools ini? <span className="text-[#00F2A6] font-bold">Dapatkan Token Aktivasi</span> Anda di bawah.</p></div>
+               <a href="https://wa.me/6282171092898" target="_blank" rel="noopener noreferrer" className="relative inline-flex items-center justify-center p-[1.5px] rounded-full overflow-hidden shadow-[0_0_20px_rgba(0,242,166,0.4)] group transition-all duration-300 hover:shadow-[0_0_40px_rgba(188,0,255,0.6)] hover:scale-105">
+                  <span className="absolute inset-0 bg-[#020205] rounded-full"></span>
+                  <span className="absolute inset-0 bg-gradient-to-r from-[#00F2A6] via-[#00FFFF] to-[#BC00FF] opacity-90 transition-opacity duration-300"></span>
+                  <span className="relative flex items-center gap-2 px-8 py-3.5 bg-[#020205] rounded-full font-bold text-white text-lg transition-all duration-300">
+                    <Rocket className="w-6 h-6 text-[#00F2A6]" /> Dapatkan Sekarang
+                  </span>
+               </a>
+            </div>
+            
+          ) : !isTokenValid ? (
+            <div className="h-full flex flex-col items-center justify-center text-center px-6 animate-in fade-in min-h-[80vh]">
+               <div className="bg-[#FF5F56]/10 p-5 rounded-full border border-[#FF5F56]/30 mb-6"><Lock className="w-12 h-12 text-[#FF5F56]" /></div>
+               <h2 className="text-2xl md:text-3xl font-bold text-white mb-4">Akses Terkunci</h2>
+               <p className="text-[#9494B8] max-w-md text-base mb-8">Fitur Tools ini eksklusif. Silakan masukkan <strong className="text-white">Token Aktivasi</strong> yang valid di panel sebelah kiri untuk mulai meracik kebutuhan bisnis profesional Anda.</p>
+               <a href="https://wa.me/6282171092898" target="_blank" rel="noopener noreferrer" className="relative inline-flex items-center justify-center p-[1px] rounded-full overflow-hidden shadow-[0_0_15px_rgba(0,242,166,0.3)] group transition-all duration-300 hover:shadow-[0_0_30px_rgba(0,242,166,0.5)] hover:scale-105">
+                  <span className="absolute inset-0 bg-[#020205] rounded-full"></span>
+                  <span className="absolute inset-0 bg-gradient-to-r from-[#00F2A6] via-[#00FFFF] to-[#BC00FF] opacity-80 transition-opacity duration-300"></span>
+                  <span className="relative flex items-center gap-2 px-6 py-2.5 bg-[#020205] rounded-full font-bold text-white text-sm transition-all duration-300">
+                    <Key className="w-4 h-4 text-[#00F2A6]" /> Dapatkan Token
+                  </span>
+               </a>
+            </div>
+          
+          ) : (
+            <>
+              {step === 1 && (
+                <div key={activeSubMenu} className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                  
+                  {activeSubMenu === 'Daftar Menu' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#BC00FF]/10 p-3 rounded-xl text-[#BC00FF]"><Utensils className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Identitas Bisnis</h3><p className="text-sm text-[#9494B8]">Pilih pengaturan F&B Anda.</p></div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Jenis Bisnis F&B</label>
+                            <select name="fbType" value={basicData.fbType} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Kedai Teh / Minuman Herbal (Teh artisan, white-label)">Kedai Teh / Minuman Herbal (Teh artisan, white-label)</option>
+                              <option value="Coffee Shop / Kafe (Tempat nongkrong kekinian)">Coffee Shop / Kafe (Tempat nongkrong kekinian)</option>
+                              <option value="Rumah Makan / Restoran Keluarga (Tempat makan porsi besar)">Rumah Makan / Restoran Keluarga (Tempat makan porsi besar)</option>
+                              <option value="Cepat Saji / Jajanan Kekinian (Grab-and-go, street food)">Cepat Saji / Jajanan Kekinian (Grab-and-go, street food)</option>
+                              <option value="Toko Roti / Dessert (Bakery, pastry, manis)">Toko Roti / Dessert (Bakery, pastry, manis)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Target Pelanggan Utama</label>
+                            <select name="fbTarget" value={basicData.fbTarget} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Pelajar & Mahasiswa (Harga hemat, porsi memuaskan)">Pelajar & Mahasiswa (Harga hemat, porsi memuaskan)</option>
+                              <option value="Pekerja Kantoran (Praktis, butuh cepat)">Pekerja Kantoran (Praktis, butuh cepat)</option>
+                              <option value="Keluarga (Porsi besar/sharing, ramah anak)">Keluarga (Porsi besar/sharing, ramah anak)</option>
+                              <option value="Menengah ke Atas / Premium (Kualitas eksklusif, gengsi)">Menengah ke Atas / Premium (Kualitas eksklusif, gengsi)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Visual Desain Menu</label>
+                            <select name="fbVisual" value={basicData.fbVisual} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Bersih & Minimalis (Clean & Minimalist, dominan white space)">Bersih & Minimalis (Clean & Minimalist, dominan white space)</option>
+                              <option value="Elegan & Mewah (Dark mode, aksen emas/perak)">Elegan & Mewah (Dark mode, aksen emas/perak)</option>
+                              <option value="Hangat & Tradisional (Warna bumi/earth tones, material kayu)">Hangat & Tradisional (Warna bumi/earth tones, material kayu)</option>
+                              <option value="Ceria & Pop (Warna-warni kontras, dinamis)">Ceria & Pop (Warna-warni kontras, dinamis)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Format Media Menu</label>
+                            <select name="fbFormat" value={basicData.fbFormat} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Buku Menu (Banyak halaman, detail)">Buku Menu (Banyak halaman, detail)</option>
+                              <option value="Papan Menu Kasir (Menu Board / TV Display, singkat & besar)">Papan Menu Kasir (Menu Board / TV Display, singkat & besar)</option>
+                              <option value="Menu Digital (Untuk Instagram Story / WhatsApp, format vertikal)">Menu Digital (Untuk Instagram Story / WhatsApp, format vertikal)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><PenTool className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Data Menu & Spesifikasi</h3><p className="text-sm text-[#9494B8]">Lengkapi hidangan Anda.</p></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Nama Brand / Restoran <span className="text-[#00F2A6]">*</span></label>
+                            <input type="text" name="brandName" value={basicData.brandName} onChange={handleInputChange} placeholder='Contoh: "Kedai Seduh Senja"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Menu Andalan (Signature Dish / Best Seller) <span className="text-[#00F2A6]">*</span></label>
+                            <input type="text" name="signatureDish" value={basicData.signatureDish} onChange={handleInputChange} placeholder="Sebutkan 1-3 menu yang paling ingin ditonjolkan atau memiliki profit tertinggi." className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Daftar Menu Mentah & Harga <span className="text-[#00F2A6]">*</span></label>
+                            <textarea name="rawMenuList" value={basicData.rawMenuList} onChange={handleInputChange} rows={6} placeholder="Ketik atau paste daftar menu Anda di sini.&#10;(Contoh: Teh Hitam Premium - 25k, Nasi Goreng Spesial - 35k, Kopi Susu Aren - 20k, dst.)" className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Desain Kemasan' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FF5F56]/10 p-3 rounded-xl text-[#FF5F56]"><Package className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Identitas & Jenis Kemasan</h3><p className="text-sm text-[#9494B8]">Pilih pengaturan yang paling sesuai dengan jenis packaging Anda.</p></div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kategori Produk</label>
+                            <select name="pkgCategory" value={basicData.pkgCategory} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF5F56] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Makanan & Minuman (F&B, konsumsi)">Makanan & Minuman (F&B, konsumsi)</option>
+                              <option value="Kosmetik & Perawatan Kulit (Skincare, makeup)">Kosmetik & Perawatan Kulit (Skincare, makeup)</option>
+                              <option value="Herbal & Kesehatan (Suplemen, teh kesehatan)">Herbal & Kesehatan (Suplemen, teh kesehatan)</option>
+                              <option value="Pakaian & Aksesoris (Fashion, apparel)">Pakaian & Aksesoris (Fashion, apparel)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Jenis Kemasan Fisik</label>
+                            <select name="pkgType" value={basicData.pkgType} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF5F56] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Standing Pouch / Plastik Klip (Untuk snack, bubuk)">Standing Pouch / Plastik Klip (Untuk snack, bubuk)</option>
+                              <option value="Botol (Kaca / Plastik, untuk minuman/cair)">Botol (Kaca / Plastik, untuk minuman/cair)</option>
+                              <option value="Kotak Kertas / Box Karton (Untuk kue, paket)">Kotak Kertas / Box Karton (Untuk kue, paket)</option>
+                              <option value="Label Stiker (Untuk ditempel di kemasan polos)">Label Stiker (Untuk ditempel di kemasan polos)</option>
+                              <option value="Paper Bag (Tas Kertas kemasan luar)">Paper Bag (Tas Kertas kemasan luar)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2 md:col-span-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Visual yang Diinginkan</label>
+                            <select name="pkgVisual" value={basicData.pkgVisual} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF5F56] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Bersih & Minimalis (Clean, modern, banyak ruang kosong)">Bersih & Minimalis (Clean, modern, banyak ruang kosong)</option>
+                              <option value="Premium & Elegan (Mewah, tipografi klasik, sentuhan emas/perak)">Premium & Elegan (Mewah, tipografi klasik, sentuhan emas/perak)</option>
+                              <option value="Organik & Ramah Lingkungan (Warna alam/earthy, tekstur kertas daur ulang)">Organik & Ramah Lingkungan (Warna alam/earthy, tekstur kertas daur ulang)</option>
+                              <option value="Ceria & Dinamis (Warna cerah, ilustrasi mencolok untuk anak/remaja)">Ceria & Dinamis (Warna cerah, ilustrasi mencolok untuk anak/remaja)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><PenTool className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Data Produk & Keunggulan</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Nama Brand & Varian Produk <span className="text-[#00F2A6]">*</span></label>
+                            <input type="text" name="pkgBrand" value={basicData.pkgBrand} onChange={handleInputChange} placeholder='Contoh: "Sidamanik Heritage - Teh Hitam Premium"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Nilai Jual Utama / Keunggulan Produk <span className="text-[#00F2A6]">*</span></label>
+                            <input type="text" name="pkgUsp" value={basicData.pkgUsp} onChange={handleInputChange} placeholder='Contoh: "100% daun teh pilihan dari Sumatera Utara, tanpa pengawet"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Poster & Spanduk' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00E5FF]/10 p-3 rounded-xl text-[#00E5FF]"><LayoutTemplate className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Tujuan & Format Poster</h3><p className="text-sm text-[#9494B8]">Pilih format dan tujuan promosi visual Anda.</p></div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tujuan Poster/Spanduk</label>
+                            <select name="posterPurpose" value={basicData.posterPurpose} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00E5FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Promosi Diskon / Flash Sale (Fokus pada harga coret)">Promosi Diskon / Flash Sale (Fokus pada harga coret)</option>
+                              <option value="Peluncuran Produk Baru (Fokus pada visual produk)">Peluncuran Produk Baru (Fokus pada visual produk)</option>
+                              <option value="Pengumuman Acara / Webinar (Fokus pada info waktu & tempat)">Pengumuman Acara / Webinar (Fokus pada info waktu & tempat)</option>
+                              <option value="Lowongan Kerja (Fokus pada syarat & posisi)">Lowongan Kerja (Fokus pada syarat & posisi)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Platform & Ukuran</label>
+                            <select name="posterPlatform" value={basicData.posterPlatform} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00E5FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Feed Media Sosial (Kotak 1:1 atau 4:5 untuk IG/FB)">Feed Media Sosial (Kotak 1:1 atau 4:5 untuk IG/FB)</option>
+                              <option value="Story / Status WA (Vertikal 9:16 untuk HP)">Story / Status WA (Vertikal 9:16 untuk HP)</option>
+                              <option value="Spanduk Cetak / Banner (Horizontal memanjang untuk fisik)">Spanduk Cetak / Banner (Horizontal memanjang untuk fisik)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2 md:col-span-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Visual Utama</label>
+                            <select name="posterVisual" value={basicData.posterVisual} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00E5FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Bersih & Minimalis (Elegan, fokus pada tipografi dan ruang kosong)">Bersih & Minimalis (Elegan, fokus pada tipografi dan ruang kosong)</option>
+                              <option value="Dinamis & Energik (Warna kontras tinggi, elemen grafis tebal)">Dinamis & Energik (Warna kontras tinggi, elemen grafis tebal)</option>
+                              <option value="Profesional & Terpercaya (Korporat, rapi, warna solid)">Profesional & Terpercaya (Korporat, rapi, warna solid)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><PenTool className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Teks & Elemen Pendukung</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Teks Promosi (Wajib) <span className="text-[#00F2A6]">*</span></label>
+                            <textarea name="posterText" value={basicData.posterText} onChange={handleInputChange} rows={4} placeholder='Contoh: "Diskon 50% Akhir Bulan", "Beli 1 Gratis 1", "Dibutuhkan Segera", beserta info tanggal atau lokasi.' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00E5FF] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Elemen Visual Spesifik yang Dimiliki (Opsional)</label>
+                            <input type="text" name="posterAssets" value={basicData.posterAssets} onChange={handleInputChange} placeholder='Contoh: "Foto produk kopi dari atas", "Logo brand", "Foto gedung".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00E5FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Jadwal Konten' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#BC00FF]/10 p-3 rounded-xl text-[#BC00FF]"><CalendarDays className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Strategi & Platform</h3><p className="text-sm text-[#9494B8]">Pilih tujuan dan frekuensi jadwal konten Anda.</p></div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-2 md:col-span-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Platform Utama yang Digunakan</label>
+                            <select name="socPlatform" value={basicData.socPlatform} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Instagram & TikTok (Fokus visual & video pendek vertikal)">Instagram & TikTok (Fokus visual & video pendek vertikal)</option>
+                              <option value="Facebook Pro / Halaman FB (Fokus interaksi komunitas & shareability)">Facebook Pro / Halaman FB (Fokus interaksi komunitas & shareability)</option>
+                              <option value="YouTube (Fokus pencarian/SEO, Video Panjang & YouTube Shorts)">YouTube (Fokus pencarian/SEO, Video Panjang & YouTube Shorts)</option>
+                              <option value="WhatsApp Status / Broadcast (Fokus hard-selling & pelanggan setia)">WhatsApp Status / Broadcast (Fokus hard-selling & pelanggan setia)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Target Utama Bulan Ini</label>
+                            <select name="socTarget" value={basicData.socTarget} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Meningkatkan Awareness (Mencari followers/subscribers baru)">Meningkatkan Awareness (Mencari followers/subscribers baru)</option>
+                              <option value="Meningkatkan Interaksi (Engagement / komentar, like, & share)">Meningkatkan Interaksi (Engagement / komentar, like, & share)</option>
+                              <option value="Meningkatkan Penjualan (Hard-selling & promosi diskon)">Meningkatkan Penjualan (Hard-selling & promosi diskon)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Frekuensi Posting</label>
+                            <select name="socFreq" value={basicData.socFreq} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Santai (3-4 kali seminggu, fokus kualitas)">Santai (3-4 kali seminggu, fokus kualitas)</option>
+                              <option value="Konsisten (1 kali sehari, standar algoritma)">Konsisten (1 kali sehari, standar algoritma)</option>
+                              <option value="Agresif (2-3 kali sehari - khusus video pendek/Shorts)">Agresif (2-3 kali sehari - khusus video pendek/Shorts)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Target className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Data Bisnis & Promo</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Niche / Industri Bisnis <span className="text-[#00F2A6]">*</span></label>
+                            <input type="text" name="socNiche" value={basicData.socNiche} onChange={handleInputChange} placeholder='Contoh: "Klinik Kesehatan Lansia", "Rental Mainan Alat Berat"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Promo Khusus atau Event Bulan Ini (Opsional)</label>
+                            <input type="text" name="socPromo" value={basicData.socPromo} onChange={handleInputChange} placeholder='Contoh: "Ada diskon hari raya di minggu ke-2"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Script Video Pendek' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FFBD2E]/10 p-3 rounded-xl text-[#FFBD2E]"><Video className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Platform & Format Video</h3><p className="text-sm text-[#9494B8]">Sesuaikan jenis video dengan platform tujuan Anda.</p></div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Platform Target</label>
+                            <select name="vidPlatform" value={basicData.vidPlatform} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="TikTok & IG Reels (Fokus tren & visual cepat)">TikTok & IG Reels (Fokus tren & visual cepat)</option>
+                              <option value="Facebook Pro (Fokus interaksi, storytelling, & audiens dewasa)">Facebook Pro (Fokus interaksi, storytelling, & audiens dewasa)</option>
+                              <option value="YouTube Shorts (Fokus retensi & algoritma SEO)">YouTube Shorts (Fokus retensi & algoritma SEO)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Format Video</label>
+                            <select name="vidFormat" value={basicData.vidFormat} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Talking Head (Bicara langsung menatap kamera)">Talking Head (Bicara langsung menatap kamera)</option>
+                              <option value="Faceless / Voiceover (Hanya suara dengan potongan video/B-Roll)">Faceless / Voiceover (Hanya suara dengan potongan video/B-Roll)</option>
+                              <option value="POV / Mini Vlog (Bercerita sambil melakukan aktivitas)">POV / Mini Vlog (Bercerita sambil melakukan aktivitas)</option>
+                              <option value="Product Showcase (Fokus menampilkan detail produk dari dekat)">Product Showcase (Fokus menampilkan detail produk dari dekat)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><AlignLeft className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Gaya, Topik & CTA</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tone Komunikasi</label>
+                            <select name="vidTone" value={basicData.vidTone} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Edukatif & Profesional (Informatif, pakar)">Edukatif & Profesional (Informatif, pakar)</option>
+                              <option value="Santai & Menginspirasi (Friendly, memotivasi)">Santai & Menginspirasi (Friendly, memotivasi)</option>
+                              <option value="Menggugah Emosi (Storytelling, menyentuh empati)">Menggugah Emosi (Storytelling, menyentuh empati)</option>
+                              <option value="Hard-Selling (To the point, fokus promo & diskon)">Hard-Selling (To the point, fokus promo & diskon)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Topik atau Ide Video <span className="text-[#00F2A6]">*</span></label>
+                            <textarea name="vidTopic" value={basicData.vidTopic} onChange={handleInputChange} rows={3} placeholder='Contoh: "Manfaat teh hitam Sidamanik untuk pagi hari", "3 gerakan senam ringan untuk kesehatan lansia"' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Call to Action / Tujuan Akhir</label>
+                            <select name="vidCta" value={basicData.vidCta} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Klik Keranjang Kuning / Link Pembelian (Konversi langsung)">Klik Keranjang Kuning / Link Pembelian (Konversi langsung)</option>
+                              <option value="Komen & Share (Meningkatkan algoritma & engagement)">Komen & Share (Meningkatkan algoritma & engagement)</option>
+                              <option value="Follow / Subscribe (Membangun audiens/komunitas)">Follow / Subscribe (Membangun audiens/komunitas)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Caption & Hashtag' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Share2 className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Konteks Postingan</h3><p className="text-sm text-[#9494B8]">Bantu AI memahami platform dan arah tulisan.</p></div>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Platform Publikasi</label>
+                            <select name="capPlatform" value={basicData.capPlatform} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Facebook Pro / Facebook Page (Teks panjang, interaksi komunitas)">Facebook Pro / Facebook Page (Teks panjang, interaksi komunitas)</option>
+                              <option value="Instagram (Feed / Reels) (Estetik, rapi, banyak hashtag)">Instagram (Feed / Reels) (Estetik, rapi, banyak hashtag)</option>
+                              <option value="TikTok (Singkat, memancing komen/penasaran)">TikTok (Singkat, memancing komen/penasaran)</option>
+                              <option value="YouTube Community Tab (Interaksi subscriber)">YouTube Community Tab (Interaksi subscriber)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tujuan Postingan</label>
+                            <select name="capGoal" value={basicData.capGoal} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Edukasi & Informasi (Berbagi tips/fakta)">Edukasi & Informasi (Berbagi tips/fakta)</option>
+                              <option value="Interaksi & Engagement (Tanya jawab, polling)">Interaksi & Engagement (Tanya jawab, polling)</option>
+                              <option value="Hard-Selling & Promosi (Jualan langsung)">Hard-Selling & Promosi (Jualan langsung)</option>
+                              <option value="Storytelling / Behind the Scenes (Membangun kedekatan emosional)">Storytelling / Behind the Scenes (Membangun kedekatan emosional)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2 md:col-span-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Bahasa</label>
+                            <select name="capTone" value={basicData.capTone} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Profesional & Informatif (Baku, sopan, lugas)">Profesional & Informatif (Baku, sopan, lugas)</option>
+                              <option value="Santai & Kekinian (Bahasa gaul, asik, banyak emoji)">Santai & Kekinian (Bahasa gaul, asik, banyak emoji)</option>
+                              <option value="Penuh Empati & Ramah (Mendengarkan, peduli, hangat)">Penuh Empati & Ramah (Mendengarkan, peduli, hangat)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#BC00FF]/10 p-3 rounded-xl text-[#BC00FF]"><ImageIcon className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Referensi Visual</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-3">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Upload Foto <span className="text-[#BC00FF]">*</span></label>
+                            <label className="flex flex-col items-center justify-center w-full px-4 py-8 border-2 border-dashed border-[#2D3142] rounded-xl bg-[#12141D] cursor-pointer shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)]">
+                              <UploadCloud className="w-8 h-8 text-[#9494B8] mb-2" />
+                              <span className="text-sm text-[#CCCCCC] font-medium">{basicData.capImageName || "Unggah Foto Produk (JPG/PNG)"}</span>
+                              {!basicData.capImageName && <span className="text-xs text-[#9494B8] mt-1">Klik untuk memilih file dari perangkat Anda</span>}
+                            </label>
+                            <div className="flex items-center gap-4 my-2"><div className="h-[1px] flex-1 bg-[#1E202E]"></div><span className="text-xs text-[#9494B8] font-medium uppercase tracking-wider">Atau</span><div className="h-[1px] flex-1 bg-[#1E202E]"></div></div>
+                            <input type="text" name="capVisualRef" value={basicData.capVisualRef} onChange={handleInputChange} placeholder="Masukkan Link Foto (Google Drive / URL)" className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] text-white focus:bg-[#0B0D14] focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Riset Ide Konten' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FF007F]/10 p-3 rounded-xl text-[#FF007F]"><GraduationCap className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Strategi Target</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Pilar Konten Utama</label>
+                            <select name="eduPilar" value={basicData.eduPilar} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF007F] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Edukasi Teknis & Tutorial (Contoh: Cara pakai, tips praktis)">Edukasi Teknis & Tutorial (Contoh: Cara pakai, tips praktis)</option>
+                              <option value="Mitos vs. Fakta (Membongkar miskonsepsi di industri)">Mitos vs. Fakta (Membongkar miskonsepsi di industri)</option>
+                              <option value="Inspirasi & Cerita Di Balik Layar (Proses pembuatan, tantangan bisnis)">Inspirasi & Cerita Di Balik Layar (Proses pembuatan, tantangan bisnis)</option>
+                              <option value="Hiburan Terkait Niche (Meme, humor industri, atau tren)">Hiburan Terkait Niche (Meme, humor industri, atau tren)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Target Audiens & Usia *</label>
+                            <input type="text" name="eduTarget" value={basicData.eduTarget} onChange={handleInputChange} placeholder='Sebutkan siapa yang menonton. Contoh: "Lansia usia 60+", "Pekerja kantoran"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#FF007F] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Store className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Detail Bisnis</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Niche Bisnis *</label>
+                            <input type="text" name="eduNiche" value={basicData.eduNiche} onChange={handleInputChange} placeholder='Contoh: "Kesehatan dan Kebugaran Lansia", "Teh Hitam Premium Sidamanik"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Produk Disisipkan *</label>
+                            <input type="text" name="eduProduct" value={basicData.eduProduct} onChange={handleInputChange} placeholder='Contoh: "E-book senam lantai", "Teh celup varian baru"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Deskripsi Marketplace' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FFBD2E]/10 p-3 rounded-xl text-[#FFBD2E]"><Store className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Identitas & Platform</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Platform Target</label>
+                            <select name="mktPlatform" value={basicData.mktPlatform} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Shopee (Fokus pada promo, gaya bahasa santai, banyak emoji)">Shopee (Fokus pada promo, gaya bahasa santai, banyak emoji)</option>
+                              <option value="Tokopedia (Fokus pada kredibilitas, spesifikasi teknis, profesional)">Tokopedia (Fokus pada kredibilitas, spesifikasi teknis, profesional)</option>
+                              <option value="TikTok Shop (Fokus pada keterbacaan super cepat, bullet points)">TikTok Shop (Fokus pada keterbacaan super cepat, bullet points)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Nama Lengkap Produk *</label>
+                            <input type="text" name="mktProductName" value={basicData.mktProductName} onChange={handleInputChange} placeholder='Contoh: "Teh Hitam Premium Sidamanik 100gr".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Target className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Spesifikasi</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Keunggulan Utama *</label>
+                            <textarea name="mktSpecs" value={basicData.mktSpecs} onChange={handleInputChange} rows={4} placeholder='Contoh: "Bahan katun combed 30s, menyerap keringat, tidak luntur".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Bahasa</label>
+                            <select name="mktTone" value={basicData.mktTone} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Emosional & Menenangkan (Cocok untuk produk kesehatan, teh, perawatan)">Emosional & Menenangkan (Cocok untuk produk kesehatan, teh, perawatan)</option>
+                              <option value="Profesional & Informatif (Cocok untuk elektronik, peralatan kantor)">Profesional & Informatif (Cocok untuk elektronik, peralatan kantor)</option>
+                              <option value="Ceria & Antusias (Cocok untuk mainan anak, fashion remaja)">Ceria & Antusias (Cocok untuk mainan anak, fashion remaja)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Garansi (Opsional)</label>
+                            <input type="text" name="mktWarranty" value={basicData.mktWarranty} onChange={handleInputChange} placeholder='Sebutkan jika ada garansi tukar baru atau batas waktu pengiriman di hari yang sama.' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Teks Iklan' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FF007F]/10 p-3 rounded-xl text-[#FF007F]"><Megaphone className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Strategi Kampanye</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Platform Iklan Utama</label>
+                            <select name="adPlatform" value={basicData.adPlatform} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF007F] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Facebook & Instagram Ads (Teks panjang, fokus pada cerita dan edukasi masalah)">Facebook & Instagram Ads (Teks panjang, fokus pada cerita dan edukasi masalah)</option>
+                              <option value="TikTok Ads (Teks singkat, tempo cepat, fokus pada tren/hook)">TikTok Ads (Teks singkat, tempo cepat, fokus pada tren/hook)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tujuan Iklan</label>
+                            <select name="adGoal" value={basicData.adGoal} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF007F] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Konversi / Jualan Langsung (Hard-selling, ajakan klik link)">Konversi / Jualan Langsung (Hard-selling, ajakan klik link)</option>
+                              <option value="Pengumpulan Prospek / Lead Gen (Mengajak isi form/hubungi WA)">Pengumpulan Prospek / Lead Gen (Mengajak isi form/hubungi WA)</option>
+                              <option value="Kunjungan Profil / Awareness (Memancing rasa penasaran/klik profil)">Kunjungan Profil / Awareness (Memancing rasa penasaran/klik profil)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><AlertCircle className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Produk & Penawaran</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Nama Produk & Solusi *</label>
+                            <input type="text" name="adSolution" value={basicData.adSolution} onChange={handleInputChange} placeholder='Contoh: "Bantal Duduk Ergonomis, solusi postur tegak bebas nyeri"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Masalah Utama Audiens *</label>
+                            <textarea name="adProblem" value={basicData.adProblem} onChange={handleInputChange} rows={3} placeholder='Contoh: "Sering sakit punggung karena duduk terlalu lama di kantor".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Penawaran / Promo *</label>
+                            <input type="text" name="adPromo" value={basicData.adPromo} onChange={handleInputChange} placeholder='Contoh: "Diskon 50% khusus hari ini", "Garansi uang kembali 100%"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Broadcast WA' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><MessageCircle className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Tujuan & Audiens</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tujuan Pesan</label>
+                            <select name="waPurpose" value={basicData.waPurpose} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Peluncuran Produk / Menu Baru (Mengenalkan inovasi terbaru)">Peluncuran Produk / Menu Baru (Mengenalkan inovasi terbaru)</option>
+                              <option value="Promo Terbatas / Diskon Spesial (Fokus urgency/batas waktu)">Promo Terbatas / Diskon Spesial (Fokus urgency/batas waktu)</option>
+                              <option value="Pengingat / Follow-up (Follow-up keranjang tertinggal / event)">Pengingat / Follow-up (Follow-up keranjang tertinggal / event)</option>
+                              <option value="Edukasi & Menyapa Pelanggan (Tanpa jualan langsung, bangun relasi)">Edukasi & Menyapa Pelanggan (Tanpa jualan langsung, bangun relasi)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Target Penerima</label>
+                            <select name="waTarget" value={basicData.waTarget} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Pelanggan Setia / VIP (Pernah beli lebih dari sekali)">Pelanggan Setia / VIP (Pernah beli lebih dari sekali)</option>
+                              <option value="Calon Pembeli / Leads Baru (Pernah tanya-tanya tapi belum beli)">Calon Pembeli / Leads Baru (Pernah tanya-tanya tapi belum beli)</option>
+                              <option value="Reseller / Mitra Bisnis (Fokus harga grosir dan stok)">Reseller / Mitra Bisnis (Fokus harga grosir dan stok)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Bahasa</label>
+                            <select name="waTone" value={basicData.waTone} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Hangat & Akrab (Menggunakan sapaan Kak/Sis/Agan)">Hangat & Akrab (Menggunakan sapaan Kak/Sis/Agan)</option>
+                              <option value="Profesional & Sopan (Menggunakan sapaan Bapak/Ibu)">Profesional & Sopan (Menggunakan sapaan Bapak/Ibu)</option>
+                              <option value="Mendesak & Antusias (Fokus pada keterbatasan waktu promosi)">Mendesak & Antusias (Fokus pada keterbatasan waktu promosi)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Zap className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Penawaran & CTA</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Isi Penawaran *</label>
+                            <input type="text" name="waOffer" value={basicData.waOffer} onChange={handleInputChange} placeholder='Contoh: "Diskon 30% untuk varian Teh Hitam khusus pembelian hari ini"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Call to Action *</label>
+                            <input type="text" name="waCta" value={basicData.waCta} onChange={handleInputChange} placeholder='Contoh: "Balas MAU untuk klaim", "Klik link website", atau "Simpan nomor kami".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Landing Page' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00E5FF]/10 p-3 rounded-xl text-[#00E5FF]"><Globe className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Strategi & Audiens</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tujuan Landing Page</label>
+                            <select name="lpPurpose" value={basicData.lpPurpose} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00E5FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Penjualan Langsung / Hard Selling (Fokus pada konversi dan transfer uang)">Penjualan Langsung / Hard Selling (Fokus pada konversi dan transfer uang)</option>
+                              <option value="Pengumpulan Database / Lead Magnet (Menukar penawaran gratis dengan email/WA)">Pengumpulan Database / Lead Magnet (Menukar penawaran gratis dengan email/WA)</option>
+                              <option value="Pendaftaran Layanan / Booking (Untuk klinik, jasa desain, konsultasi)">Pendaftaran Layanan / Booking (Untuk klinik, jasa desain, konsultasi)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Target Audiens *</label>
+                            <input type="text" name="lpTarget" value={basicData.lpTarget} onChange={handleInputChange} placeholder='Contoh: "Pemilik UMKM yang kesulitan desain" atau "Ibu rumah tangga yang mencari teh herbal".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00E5FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Masalah Audiens *</label>
+                            <textarea name="lpProblem" value={basicData.lpProblem} onChange={handleInputChange} rows={3} placeholder='Contoh: "Sering bayar mahal untuk agensi tapi hasilnya kurang memuaskan, dan tidak punya waktu belajar desain sendiri".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00E5FF] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Target className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Penawaran</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Penawaran & Promo *</label>
+                            <input type="text" name="lpOffer" value={basicData.lpOffer} onChange={handleInputChange} placeholder='Contoh: "Akses seumur hidup Tukang Desain v.1 PRO diskon 50% khusus 100 pembeli pertama".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Bukti Sosial (Opsional)</label>
+                            <input type="text" name="lpProof" value={basicData.lpProof} onChange={handleInputChange} placeholder='Contoh: "Sudah digunakan oleh lebih dari 500 pemilik bisnis lokal".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Balasan Chat' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><MessageSquare className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Kategori & Gaya</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kategori Pertanyaan</label>
+                            <select name="chatCategory" value={basicData.chatCategory} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Pertanyaan Produk & Harga (Tanya spek, stok, pricelist)">Pertanyaan Produk & Harga (Tanya spek, stok, pricelist)</option>
+                              <option value="Lacak Pesanan & Resi Pengiriman (Tanya status paket)">Lacak Pesanan & Resi Pengiriman (Tanya status paket)</option>
+                              <option value="Komplain & Kendala Barang (Barang rusak, telat, salah kirim)">Komplain & Kendala Barang (Barang rusak, telat, salah kirim)</option>
+                              <option value="Jam Operasional & Lokasi Toko (Tanya alamat, jam buka)">Jam Operasional & Lokasi Toko (Tanya alamat, jam buka)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Bahasa CS</label>
+                            <select name="chatTone" value={basicData.chatTone} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Hangat & Akrab (Menggunakan sapaan Kak/Sis/Min)">Hangat & Akrab (Menggunakan sapaan Kak/Sis/Min)</option>
+                              <option value="Profesional & Formal (Menggunakan sapaan Bapak/Ibu)">Profesional & Formal (Menggunakan sapaan Bapak/Ibu)</option>
+                              <option value="Ramah & Berempati (Fokus menenangkan keluhan pelanggan)">Ramah & Berempati (Fokus menenangkan keluhan pelanggan)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><HeadphonesIcon className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Jawaban Inti</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Jawaban Fakta Bisnis *</label>
+                            <input type="text" name="chatCoreAnswer" value={basicData.chatCoreAnswer} onChange={handleInputChange} placeholder='Contoh: "Barang kosong, baru restock minggu depan" atau "Pesanan sedang diproses kurir".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tindakan Lanjutan *</label>
+                            <input type="text" name="chatAction" value={basicData.chatAction} onChange={handleInputChange} placeholder='Contoh: "Tawarkan varian teh rasa lain" atau "Minta video unboxing sebagai syarat retur".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Penanganan Komplain' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FF5F56]/10 p-3 rounded-xl text-[#FF5F56]"><FileWarning className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Situasi & Akar Masalah</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tingkat Emosi Pelanggan</label>
+                            <select name="compEmotion" value={basicData.compEmotion} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF5F56] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Kecewa Ringan (Hanya bertanya atau memberi kritik saran)">Kecewa Ringan (Hanya bertanya atau memberi kritik saran)</option>
+                              <option value="Cukup Marah (Menuntut penjelasan, merasa dirugikan)">Cukup Marah (Menuntut penjelasan, merasa dirugikan)</option>
+                              <option value="Sangat Marah / Mengancam (Mengancam memberi rating bintang 1 atau memviralkan)">Sangat Marah / Mengancam (Mengancam memberi rating bintang 1 atau memviralkan)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Akar Masalah</label>
+                            <select name="compRootCause" value={basicData.compRootCause} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FF5F56] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Keterlambatan Pengiriman (Kesalahan Kurir/Ekspedisi)">Keterlambatan Pengiriman (Kesalahan Kurir/Ekspedisi)</option>
+                              <option value="Barang Rusak / Cacat Produksi (Masalah QC pabrik)">Barang Rusak / Cacat Produksi (Masalah QC pabrik)</option>
+                              <option value="Kesalahan Kirim Varian / Kurang Jumlah (Human error tim packing)">Kesalahan Kirim Varian / Kurang Jumlah (Human error tim packing)</option>
+                              <option value="Kualitas Pelayanan Kurang Memuaskan (Admin lambat/kasar)">Kualitas Pelayanan Kurang Memuaskan (Admin lambat/kasar)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><AlertCircle className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Kompensasi & Fakta</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kebijakan Kompensasi</label>
+                            <select name="compCompensation" value={basicData.compCompensation} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Pengembalian Dana Penuh (Refund 100%)">Pengembalian Dana Penuh (Refund 100%)</option>
+                              <option value="Tukar Barang Baru (Ongkir ditanggung toko penuh)">Tukar Barang Baru (Ongkir ditanggung toko penuh)</option>
+                              <option value="Voucher Diskon (Kompensasi untuk pembelian berikutnya)">Voucher Diskon (Kompensasi untuk pembelian berikutnya)</option>
+                              <option value="Hanya Permohonan Maaf & Penjelasan Logis (Tanpa ganti rugi materi)">Hanya Permohonan Maaf & Penjelasan Logis (Tanpa ganti rugi materi)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Fakta Kejadian *</label>
+                            <textarea name="compFacts" value={basicData.compFacts} onChange={handleInputChange} rows={3} placeholder='Contoh: "Paket sudah diserahkan ke kurir sejak hari Senin, tertahan di gudang ekspedisi" atau "Tim packing salah memasukkan varian teh herbal".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Resi & Pengiriman' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Truck className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Jenis & Tone Pesan</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Jenis Pesan</label>
+                            <select name="resiType" value={basicData.resiType} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Konfirmasi Pesanan Baru (Memberitahu uang masuk dan pesanan diproses)">Konfirmasi Pesanan Baru (Memberitahu uang masuk dan pesanan diproses)</option>
+                              <option value="Informasi Resi & Pengiriman (Memberikan nomor pelacakan dan estimasi sampai)">Informasi Resi & Pengiriman (Memberikan nomor pelacakan dan estimasi sampai)</option>
+                              <option value="Pesanan Tiba & Minta Ulasan (Menanyakan kondisi barang & minta review bintang 5)">Pesanan Tiba & Minta Ulasan (Menanyakan kondisi barang & minta review bintang 5)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Bahasa</label>
+                            <select name="resiTone" value={basicData.resiTone} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Hangat & Akrab (Cocok untuk baju, makanan kekinian, kosmetik)">Hangat & Akrab (Cocok untuk baju, makanan kekinian, kosmetik)</option>
+                              <option value="Profesional & Formal (Cocok untuk produk elektronik, jasa, B2B)">Profesional & Formal (Cocok untuk produk elektronik, jasa, B2B)</option>
+                              <option value="Penuh Perhatian & Eksklusif (Cocok untuk produk premium, teh artisan, perhiasan)">Penuh Perhatian & Eksklusif (Cocok untuk produk premium, teh artisan, perhiasan)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Box className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Detail Pengiriman</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kurir & Waktu *</label>
+                            <input type="text" name="resiCourier" value={basicData.resiCourier} onChange={handleInputChange} placeholder='Contoh: "JNE Reguler, estimasi 2-3 hari kerja".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Pesan Tambahan (Opsional)</label>
+                            <input type="text" name="resiExtra" value={basicData.resiExtra} onChange={handleInputChange} placeholder='Contoh: "Mohon siapkan video unboxing dari awal buka paket untuk syarat klaim garansi".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'FAQ' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#BC00FF]/10 p-3 rounded-xl text-[#BC00FF]"><HelpCircle className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Fokus Topik</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Bisnis & Produk *</label>
+                            <input type="text" name="faqBusiness" value={basicData.faqBusiness} onChange={handleInputChange} placeholder='Contoh: "Toko Pakaian Anak", "Distributor Teh Herbal premium".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Topik FAQ</label>
+                            <select name="faqTopic" value={basicData.faqTopic} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Seputar Bahan, Kualitas & Spesifikasi Produk (Bahan, ukuran, cara pakai)">Seputar Bahan, Kualitas & Spesifikasi Produk (Bahan, ukuran, cara pakai)</option>
+                              <option value="Seputar Pengiriman, Ekspedisi & Ongkos Kirim (Kurir, asuransi, COD)">Seputar Pengiriman, Ekspedisi & Ongkos Kirim (Kurir, asuransi, COD)</option>
+                              <option value="Seputar Kebijakan Retur, Garansi & Pengembalian Dana (Syarat tukar, batas waktu refund)">Seputar Kebijakan Retur, Garansi & Pengembalian Dana (Syarat tukar, batas waktu refund)</option>
+                              <option value="Seputar Cara Pemesanan & Metode Pembayaran (Cara checkout, cicilan, e-wallet)">Seputar Cara Pemesanan & Metode Pembayaran (Cara checkout, cicilan, e-wallet)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya Bahasa</label>
+                            <select name="faqTone" value={basicData.faqTone} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#BC00FF] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Profesional & Informatif (Lugas, jelas, dan dapat dipercaya)">Profesional & Informatif (Lugas, jelas, dan dapat dipercaya)</option>
+                              <option value="Hangat & Bersahabat (Sapaan ramah, terasa seperti mengobrol langsung)">Hangat & Bersahabat (Sapaan ramah, terasa seperti mengobrol langsung)</option>
+                              <option value="Solutif & Meyakinkan (Fokus pada menghilangkan keraguan pembeli)">Solutif & Meyakinkan (Fokus pada menghilangkan keraguan pembeli)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="space-y-2">
+                          <label className="text-sm font-semibold text-[#CCCCCC]">Fakta & Aturan Toko *</label>
+                          <textarea name="faqRules" value={basicData.faqRules} onChange={handleInputChange} rows={4} placeholder='Contoh: "Batas transfer jam 3 sore dikirim hari yang sama. Garansi tukar baru jika salah ukuran, ongkir ditanggung pembeli".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#BC00FF] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Buyer Persona' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FFBD2E]/10 p-3 rounded-xl text-[#FFBD2E]"><Users className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Produk & Harga</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kategori Produk/Jasa *</label>
+                            <input type="text" name="bpCategory" value={basicData.bpCategory} onChange={handleInputChange} placeholder='Contoh: "Katering Sehat Harian", "Jasa Pembuatan Logo"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Rentang Harga</label>
+                            <select name="bpPrice" value={basicData.bpPrice} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Terjangkau & Ekonomis (Fokus pada volume penjualan dan harga miring)">Terjangkau & Ekonomis (Fokus pada volume penjualan dan harga miring)</option>
+                              <option value="Menengah / Standar Pasar (Keseimbangan antara harga dan kualitas produk)">Menengah / Standar Pasar (Keseimbangan antara harga dan kualitas produk)</option>
+                              <option value="Premium & Eksklusif (Harga tinggi, fokus pada gengsi dan kualitas bahan)">Premium & Eksklusif (Harga tinggi, fokus pada gengsi dan kualitas bahan)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Target className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Masalah Pelanggan</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Masalah Utama *</label>
+                            <textarea name="bpProblem" value={basicData.bpProblem} onChange={handleInputChange} rows={3} placeholder='Mengapa mereka mencari produk Anda? Contoh: "Ingin makan sehat tapi tidak punya waktu masak".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Demografi Awal (Opsional)</label>
+                            <input type="text" name="bpDemographic" value={basicData.bpDemographic} onChange={handleInputChange} placeholder='Masukkan perkiraan usia atau profesi. Contoh: "Pekerja kantoran usia 25-35 tahun".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Analisa Kompetitor' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FFBD2E]/10 p-3 rounded-xl text-[#FFBD2E]"><BarChart2 className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Profil Pesaing</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kategori Industri *</label>
+                            <input type="text" name="compNiche" value={basicData.compNiche} onChange={handleInputChange} placeholder='Contoh: "Kedai Kopi Lokal", "Distributor Teh Sumatera"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Nama Pesaing Utama *</label>
+                            <input type="text" name="compName" value={basicData.compName} onChange={handleInputChange} placeholder='Sebutkan 1-2 nama merek pesaing terbesar Anda' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Tujuan Analisa</label>
+                            <select name="compGoal" value={basicData.compGoal} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Mencari Celah untuk Inovasi Produk Baru (Fokus R&D produk)">Mencari Celah untuk Inovasi Produk Baru (Fokus R&D produk)</option>
+                              <option value="Memperbaiki Strategi Pemasaran & Pesan Promosi (Fokus perbaikan konten ads)">Memperbaiki Strategi Pemasaran & Pesan Promosi (Fokus perbaikan konten ads)</option>
+                              <option value="Menyesuaikan Strategi Harga & Penawaran (Fokus persaingan paket diskon/promo)">Menyesuaikan Strategi Harga & Penawaran (Fokus persaingan paket diskon/promo)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Target className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Kekuatan & Kelemahan</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kekuatan Pesaing</label>
+                            <select name="compStrength" value={basicData.compStrength} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Harga Jauh Lebih Murah & Promo Agresif (Banting harga pasar)">Harga Jauh Lebih Murah & Promo Agresif (Banting harga pasar)</option>
+                              <option value="Kualitas Produk / Bahan Jauh Lebih Baik (Bahan impor, awet)">Kualitas Produk / Bahan Jauh Lebih Baik (Bahan impor, awet)</option>
+                              <option value="Desain Visual & Branding Sangat Kuat (Kemasan mewah, estetik)">Desain Visual & Branding Sangat Kuat (Kemasan mewah, estetik)</option>
+                              <option value="Pelayanan & Pengiriman Sangat Cepat (Fast response, same day delivery)">Pelayanan & Pengiriman Sangat Cepat (Fast response, same day delivery)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kelemahan Diketahui *</label>
+                            <textarea name="compWeakness" value={basicData.compWeakness} onChange={handleInputChange} rows={3} placeholder='Apa keluhan pelanggan mereka? Contoh: "Adminnya sering balas lama", "Kemasan sering rusak saat pengiriman".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : activeSubMenu === 'Inovasi Produk' ? (
+                    <div className="space-y-6">
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#FFBD2E]/10 p-3 rounded-xl text-[#FFBD2E]"><FlaskConical className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Fokus Inovasi</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kategori Produk Saat Ini *</label>
+                            <input type="text" name="inovCategory" value={basicData.inovCategory} onChange={handleInputChange} placeholder='Contoh: "Kedai Kopi Susu", "Jasa Pembuatan Poster", atau "Teh Hitam Seduh".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Fokus Inovasi</label>
+                            <select name="inovFocus" value={basicData.inovFocus} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#FFBD2E] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Meningkatkan Kemasan & Tampilan Visual (Rebranding/Face-lift)">Meningkatkan Kemasan & Tampilan Visual (Rebranding/Face-lift)</option>
+                              <option value="Menciptakan Varian Rasa / Jenis Baru (Ekspansi SKU produk)">Menciptakan Varian Rasa / Jenis Baru (Ekspansi SKU produk)</option>
+                              <option value="Menggabungkan Produk (Membuat paket Bundling/Hampers/Gift)">Menggabungkan Produk (Membuat paket Bundling/Hampers/Gift)</option>
+                              <option value="Menambahkan Nilai Guna / Fungsi Baru (Inovasi utilitas produk)">Menambahkan Nilai Guna / Fungsi Baru (Inovasi utilitas produk)</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                        <div className="mb-6 flex items-start gap-4">
+                          <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Target className="w-6 h-6" /></div>
+                          <div><h3 className="text-lg font-bold text-white">Target & Batasan</h3></div>
+                        </div>
+                        <div className="space-y-6">
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Target Pasar Baru *</label>
+                            <input type="text" name="inovTarget" value={basicData.inovTarget} onChange={handleInputChange} placeholder='Contoh: "Anak muda Gen Z yang suka kepraktisan" atau "Karyawan kantoran premium".' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70" />
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Gaya / Tren</label>
+                            <select name="inovTrend" value={basicData.inovTrend} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:border-[#00F2A6] transition-all outline-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.6)] placeholder-[#9494B8]/70">
+                              <option value="Minimalis, Bersih & Modern (Elegan, rapi, fokus pada fungsi)">Minimalis, Bersih & Modern (Elegan, rapi, fokus pada fungsi)</option>
+                              <option value="Ramah Lingkungan / Eco-Friendly (Kemasan daur ulang, bahan organik)">Ramah Lingkungan / Eco-Friendly (Kemasan daur ulang, bahan organik)</option>
+                              <option value="Tradisional & Autentik (Menonjolkan warisan budaya/resep lokal)">Tradisional & Autentik (Menonjolkan warisan budaya/resep lokal)</option>
+                            </select>
+                          </div>
+                          <div className="space-y-2">
+                            <label className="text-sm font-semibold text-[#CCCCCC]">Kendala Budget / Produksi *</label>
+                            <textarea name="inovConstraint" value={basicData.inovConstraint} onChange={handleInputChange} rows={3} placeholder='Sebutkan batasan Anda. Contoh: "Budget kemasan maksimal Rp2.000 per pcs, belum sanggup cetak kardus custom".' className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none resize-none shadow-[inset_0_2px_6px_rgba(0,0,0,0.8)] placeholder-[#9494B8]/70" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                  ) : (
+                    <div className="bg-[#08090F]/70 backdrop-blur-xl p-6 md:p-8 rounded-2xl border border-[#1E202E]">
+                      <div className="mb-6 flex items-start gap-4">
+                        <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Briefcase className="w-6 h-6" /></div>
+                        <div><h3 className="text-lg font-bold text-white">Profil Bisnis & Brand</h3><p className="text-sm text-[#9494B8] mt-1">Masukkan informasi dasar bisnis Anda.</p></div>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="space-y-2"><label className="text-sm font-semibold text-[#CCCCCC]">Nama Brand / Toko *</label><input type="text" name="brandName" value={basicData.brandName} onChange={handleInputChange} placeholder='Misal: "Teh Nusantara"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none" /></div>
+                        <div className="space-y-2"><label className="text-sm font-semibold text-[#CCCCCC]">Industri / Niche Bisnis *</label><input type="text" name="industry" value={basicData.industry} onChange={handleInputChange} placeholder='Misal: "Minuman Herbal Premium"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none" /></div>
+                        <div className="space-y-2 md:col-span-2"><label className="text-sm font-semibold text-[#CCCCCC]">Target Audiens *</label><input type="text" name="targetMarket" value={basicData.targetMarket} onChange={handleInputChange} placeholder='Misal: "Wanita karier usia 25-40 tahun, daya beli menengah ke atas"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none" /></div>
+                        <div className="space-y-2 md:col-span-2"><label className="text-sm font-semibold text-[#CCCCCC]">Nilai Inti Merek</label><input type="text" name="coreValues" value={basicData.coreValues} onChange={handleInputChange} placeholder='Misal: "Ramah lingkungan, premium, pelayanan cepat"' className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none" /></div>
+                        <div className="space-y-2 md:col-span-2"><label className="text-sm font-semibold text-[#CCCCCC]">Preferensi Visual</label><select name="visualPreference" value={basicData.visualPreference} onChange={handleInputChange} className="w-full px-4 py-2.5 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] hover:border-[#414760] text-white focus:bg-[#0B0D14] focus:border-[#00F2A6] transition-all outline-none"><option value="Belum ada ide (Bebas / Auto-Generate)">Belum ada ide (Bebas / Auto-Generate)</option><option value="Tipografi / Logotype (Hanya Huruf)">Tipografi / Logotype (Hanya Huruf)</option><option value="Ikonik / Simbol Abstrak">Ikonik / Simbol Abstrak</option><option value="Maskot / Karakter">Maskot / Karakter</option><option value="Minimalis & Elegan">Minimalis & Elegan</option></select></div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex justify-end pt-4">
+                    <button onClick={handleNextToClarification} className="relative inline-flex items-center justify-center p-[1px] rounded-lg overflow-hidden group transition-all duration-300 hover:scale-105">
+                      <span className="absolute inset-0 bg-gradient-to-r from-[#00F2A6] via-[#00FFFF] to-[#BC00FF] opacity-80"></span>
+                      <span className="relative flex items-center gap-2 px-8 py-3 bg-[#020205] rounded-[7px] font-bold text-white transition-all duration-300"><Zap className="w-5 h-5 text-[#00F2A6]" /> Lanjutkan</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {step === 2 && (
+                <div className="space-y-6 animate-in fade-in duration-500">
+                  <button onClick={() => setStep(1)} className="text-[#9494B8] flex items-center gap-2 font-medium mb-4"><ArrowLeft className="w-4 h-4" /> Kembali ke Data Dasar</button>
+                  <div className="bg-[#08090F]/80 backdrop-blur-2xl rounded-2xl border border-[#1E202E] relative p-6 md:p-8">
+                    <div className="mb-6 flex items-start gap-4">
+                      <div className="bg-[#00F2A6]/10 p-3 rounded-xl text-[#00F2A6]"><Sparkles className="w-6 h-6" /></div>
+                      <div>
+                        <h3 className="text-xl font-bold text-white">Langkah 2: Klarifikasi AI</h3>
+                        <p className="text-[#CCCCCC] mt-1 text-sm md:text-base">Jawab 2 pertanyaan singkat ini agar hasil konten sangat akurat.</p>
+                      </div>
+                    </div>
+                    <div className="space-y-6 mt-8 relative z-10">
+                      {questions.map((q, idx) => (
+                        <div key={idx} className="bg-[#020205]/60 p-5 rounded-xl border border-[#1E202E]">
+                          <label className="block text-base font-semibold text-white mb-3"><span className="bg-[#00F2A6] text-black text-xs px-2.5 py-1 rounded-md mr-3">Tanya {idx + 1}</span> {q}</label>
+                          <textarea rows={2} value={answers[idx]} onChange={(e) => { const newAns = [...answers]; newAns[idx] = e.target.value; setAnswers(newAns); }} placeholder="Ketik jawaban Anda di sini..." className="w-full px-4 py-3 rounded-lg bg-[#12141D] border border-[#2D3142] hover:bg-[#1A1D29] text-white focus:border-[#00F2A6] transition-all outline-none resize-none" />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-8 flex justify-end relative z-10">
+                      <button onClick={handleGeneratePrompt} disabled={isGenerating} className="relative inline-flex items-center justify-center p-[1px] rounded-lg overflow-hidden group transition-all duration-300 disabled:opacity-70 disabled:cursor-wait">
+                        <span className="absolute inset-0 bg-gradient-to-r from-[#00F2A6] via-[#00FFFF] to-[#BC00FF] opacity-80"></span>
+                        <span className="relative flex items-center gap-2 px-8 py-3 bg-[#020205] rounded-[7px] font-bold text-white transition-all duration-300">
+                          {isGenerating ? "Sedang Memproses..." : <><Sparkles className="w-5 h-5 text-[#00F2A6]" /> Hasilkan</>}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {step === 3 && (
+                <div className="space-y-6 animate-in zoom-in-95 duration-500">
+                  <button onClick={() => { if (generateTimeoutRef.current) clearTimeout(generateTimeoutRef.current); setIsGenerating(false); setStep(2); }} className="text-[#9494B8] flex items-center gap-2 font-medium mb-2 transition-all duration-300 origin-left hover:scale-105 hover:text-[#00F2A6] hover:drop-shadow-[0_0_8px_rgba(0,242,166,0.8)]"><ArrowLeft className="w-4 h-4" /> Revisi Klarifikasi</button>
+
+                  <div className="bg-[#08090F]/80 backdrop-blur-2xl rounded-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_8px_32px_rgba(0,0,0,0.4)] border border-[#1E202E] relative p-6 md:p-8 overflow-hidden">
+                    <div className="mb-6 flex items-start gap-4">
+                      <div className="bg-[#00F2A6]/20 p-3 rounded-full border border-[#00F2A6]/50 shadow-[0_0_20px_rgba(0,242,166,0.4)]"><CheckCircle2 className="w-6 h-6 text-[#00F2A6]" /></div>
+                      <div>
+                        <h3 className="text-xl font-bold text-white">Langkah 3: Hasil</h3>
+                        <p className="text-[#CCCCCC] mt-1 text-sm md:text-base">Berikut adalah hasil yang telah dirancang khusus untuk Anda.</p>
+                      </div>
+                    </div>
+                    
+                    <div className="border border-[#1E202E] rounded-2xl bg-[#020205] overflow-hidden relative">
+                      {activeSubMenu === 'Logo Brand' ? (
+                        <div className="bg-[#020205] relative flex flex-col">
+                          
+                          {/* 1. Urutan Pertama: Menampilkan 3 Gambar Logo */}
+                          {generatedImages.length > 0 && (
+                            <div className="relative z-10 p-6 bg-[#08090F]">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                {generatedImages.map((imgSrc, idx) => (
+                                  <div key={idx} className="bg-[#12141D] border border-[#2D3142] rounded-xl p-3 flex flex-col gap-3 group">
+                                    <div className="relative aspect-square rounded-lg overflow-hidden bg-[#08090F]">
+                                      <img src={imgSrc} alt={`Konsep ${idx + 1}`} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                                    </div>
+                                    <button onClick={() => downloadImage(imgSrc, idx)} className="w-full py-2 bg-[#00F2A6]/10 text-[#00F2A6] rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all duration-300 border border-[#00F2A6]/30">
+                                      <Download className="w-4 h-4" /> Unduh HD
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 2. Urutan Kedua: Prompt JSON Terpisah & Tips */}
+                          {generatedPrompts.length > 0 && (
+                            <div className="relative z-10 p-6 bg-[#08090F] border-t border-[#1E202E]">
+                              <div className="grid grid-cols-1 gap-4">
+                                {generatedPrompts.map((prompt, idx) => {
+                                  const jsonStr = JSON.stringify({ prompt: prompt, aspect_ratio: "1:1" }, null, 2);
+                                  return (
+                                    <div key={idx} className="bg-[#1A1D29] border border-[#2D3142] rounded-xl p-4 flex flex-col gap-3">
+                                      <div className="flex justify-between items-center">
+                                        <span className="text-xs font-bold text-[#00F2A6]">Prompt JSON Logo</span>
+                                        <button 
+                                          onClick={() => {
+                                            if (navigator.clipboard && window.isSecureContext) {
+                                              navigator.clipboard.writeText(jsonStr).then(() => {
+                                                setCopiedPromptIndex(idx);
+                                                setTimeout(() => setCopiedPromptIndex(null), 2000);
+                                              }).catch(() => {
+                                                fallbackCopyTextToClipboard(jsonStr);
+                                                setCopiedPromptIndex(idx);
+                                                setTimeout(() => setCopiedPromptIndex(null), 2000);
+                                              });
+                                            } else {
+                                              fallbackCopyTextToClipboard(jsonStr);
+                                              setCopiedPromptIndex(idx);
+                                              setTimeout(() => setCopiedPromptIndex(null), 2000);
+                                            }
+                                          }} 
+                                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[10px] font-bold transition-all ${copiedPromptIndex === idx ? 'bg-[#00F2A6]/20 text-[#00F2A6] border border-[#00F2A6]/50' : 'bg-[#020205] text-[#9494B8] border border-[#1E202E] hover:text-white'}`}
+                                        >
+                                          {copiedPromptIndex === idx ? <><CheckCircle2 className="w-3 h-3" /> Disalin</> : <><Copy className="w-3 h-3" /> Salin</>}
+                                        </button>
+                                      </div>
+                                      <pre className="text-[10px] text-[#9494B8] overflow-auto custom-scrollbar h-32 whitespace-pre-wrap bg-[#020205] p-3 rounded-lg border border-[#1E202E]">{jsonStr}</pre>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              
+                              {/* Tips Box */}
+                              <div className="bg-[#FFBD2E]/10 border border-[#FFBD2E]/20 rounded-xl p-4 flex items-start gap-3 mt-4">
+                                <Lightbulb className="w-5 h-5 text-[#FFBD2E] flex-shrink-0 mt-0.5" />
+                                <p className="text-sm text-[#CCCCCC] leading-relaxed">
+                                  <strong className="text-[#FFBD2E]">Tips:</strong> Jika hasil logo dirasa kurang sesuai, Klik Mulai Ulang di bawah untuk membuat ulang, atau salin kode JSON berikut ke Gemini, Flow, atau Ideogram.ai untuk hasil yang lebih optimal.
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
+                        </div>
+                      ) : (
+                        <div className="bg-[#020205] relative flex flex-col">
+                          <div className="relative z-10 flex items-center justify-between px-6 py-4 bg-[#0B0C15] border-b border-[#1E202E]">
+                            <div className="flex items-center gap-3">
+                              <div className="flex gap-1.5"><div className="w-3 h-3 rounded-full bg-[#FF5F56]"></div><div className="w-3 h-3 rounded-full bg-[#FFBD2E]"></div><div className="w-3 h-3 rounded-full bg-[#27C93F]"></div></div>
+                              <span className="text-[#CCCCCC] text-sm font-mono ml-2">Hasil Konten AI</span>
+                            </div>
+                            <button onClick={copyToClipboard} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all duration-300 hover:scale-105 ${copied ? 'bg-[#00F2A6]/20 text-[#00F2A6] border border-[#00F2A6]/50' : 'bg-white text-black hover:bg-gray-200 border border-transparent'}`}>
+                              {copied ? <><CheckCircle2 className="w-4 h-4" /> Tersalin!</> : <><Copy className="w-4 h-4" /> Salin Hasil</>}
+                            </button>
+                          </div>
+
+                          <div className="relative z-10 p-6 custom-scrollbar overflow-auto max-h-[50vh]">
+                            <div className="bg-transparent text-[#E0E0E0] font-mono text-sm sm:text-base leading-relaxed whitespace-pre-wrap">{finalPrompt}</div>
+                          </div>
+
+                          {generatedImages.length > 0 && (
+                            <div className="relative z-10 p-6 border-t border-[#1E202E] bg-[#08090F]">
+                              <h4 className="text-lg font-bold text-white flex items-center gap-2 mb-4"><ImageIcon className="w-5 h-5 text-[#00F2A6]" /> Hasil Generasi Visual AI</h4>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                                {generatedImages.map((imgSrc, idx) => (
+                                  <div key={idx} className="bg-[#12141D] border border-[#2D3142] rounded-xl p-3 flex flex-col gap-3 group">
+                                    <div className="relative aspect-square rounded-lg overflow-hidden bg-[#08090F]">
+                                      <img src={imgSrc} alt={`Konsep ${idx + 1}`} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                                    </div>
+                                    <button onClick={() => downloadImage(imgSrc, idx)} className="w-full py-2 bg-[#00F2A6]/10 text-[#00F2A6] rounded-lg text-sm font-bold flex items-center justify-center gap-2 transition-all duration-300 hover:scale-105 hover:bg-[#00F2A6]/20 border border-[#00F2A6]/30">
+                                      <Download className="w-4 h-4" /> Unduh HD
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          
+                          <div className="relative z-10 bg-[#1A0B2E]/60 px-6 py-4 border-t border-[#1E202E] flex gap-3 backdrop-blur-md">
+                            <Lightbulb className="w-5 h-5 text-[#00F2A6] flex-shrink-0" />
+                            <p className="text-sm text-[#CCCCCC]">
+                              <strong className="text-white">Langkah selanjutnya:</strong> {needsImage ? "Konsep desain Anda sudah siap digunakan! Silakan unduh gambar di atas." : "Salin hasil AI di atas dan langsung gunakan untuk keperluan operasional bisnis Anda."}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <div className="flex justify-center mt-8 pb-8">
+                     <button onClick={() => { if (generateTimeoutRef.current) clearTimeout(generateTimeoutRef.current); setIsGenerating(false); setStep(1); setAnswers(['', '']); setGeneratedImages([]); setGeneratedPrompts([]); setCopiedPromptIndex(null); }} className="text-[#9494B8] font-medium underline underline-offset-4">Mulai Ulang Proyek</button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+        </div>
+      </div>
+      
+      <style dangerouslySetInnerHTML={{__html: `
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #020205; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #1E202E; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #9494B8; }
+      `}} />
+    </div>
+  );
+}
